@@ -4,6 +4,7 @@ import MainLayout from './layouts/MainLayout.vue';
 import HomePage from './pages/HomePage.vue';
 import LivestreamPage from './pages/LivestreamPage.vue';
 import DonationPage from './pages/DonationPage.vue';
+import ParticipantsPage from './pages/ParticipantsPage.vue';
 import ChallengesPage from './pages/ChallengesPage.vue';
 import ProgramPage from './pages/ProgramPage.vue';
 import SponsorsPage from './pages/SponsorsPage.vue';
@@ -34,6 +35,7 @@ const pages = {
     home: HomePage,
     livestream: LivestreamPage,
     donations: DonationPage,
+    participants: ParticipantsPage,
     challenges: ChallengesPage,
     program: ProgramPage,
     sponsors: SponsorsPage,

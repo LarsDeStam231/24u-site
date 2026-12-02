@@ -24,7 +24,9 @@ class QrPageData
             'pairApprove' => route('qr.pair.update'), 'pairConsume' => route('qr.pair.consume'),
             'account' => route('account.index'), 'logout' => route('logout'),
             'personalDonationTotal' => route('account.donations.total'),
+            'studentPageUpdate' => route('account.student-page.update'),
             'donations' => route('account.donations.index'),
+            'studentRanking' => route('account.students.ranking'),
             'attendance' => route('attendance.index'), 'attendanceStore' => route('attendance.store'),
             'requests' => route('account.requests'), 'inviteSelected' => route('account.invite-selected'),
             'content' => route('account.content.index'),
@@ -47,6 +49,7 @@ class QrPageData
             'registrationOptions' => route('passkeys.registration.options'), 'registrationStore' => route('passkeys.registration.store'),
         ], 'canManageContent' => Gate::allows('manage-event-content'),
             'canViewDonations' => Gate::allows('view-donations'),
+            'canViewStudentRanking' => Gate::allows('view-student-ranking'),
             'canManageChallengeLadder' => Gate::allows('manage-challenge-ladder'), ...$data];
 
         return view('site', compact('pageData'));

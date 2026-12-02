@@ -6,12 +6,16 @@ import AppIcon from '../ui/AppIcon.vue';
 import SectionTabs from '../ui/SectionTabs.vue';
 import ContentManagement from '../ContentManagement.vue';
 import DonationCounter from '../home/DonationCounter.vue';
+import StudentRanking from '../home/StudentRanking.vue';
 import AccountDonations from './AccountDonations.vue';
 import AccountRegistrations from './AccountRegistrations.vue';
 import AccountQrCodes from './AccountQrCodes.vue';
 import PersonalFlyer from './PersonalFlyer.vue';
+import AccountStudentPage from './AccountStudentPage.vue';
 
 const props = defineProps({ qr: { type: Object, required: true } });
+const studentPage = ref(props.qr.studentPage || null);
+const canEditStudentPage = computed(() => props.qr.account.role === 'student' && studentPage.value !== null);
 const activeSection = ref('general');
 const visitedSections = ref(['general']);
 const busy = ref(false);
@@ -19,8 +23,10 @@ const error = ref('');
 const roles = { student: 'Student', organisatie: 'Organisatie', vrijwilliger: 'Vrijwilliger', donateur: 'Donateur', gast: 'Gast', admin: 'Beheerder' };
 const sections = computed(() => [
     { id: 'general', label: 'Algemeen' },
+    ...(canEditStudentPage.value ? [{ id: 'student-page', label: 'Pagina aanpassen' }] : []),
     ...(props.qr.canManage ? [{ id: 'registrations', label: 'Registratie' }] : []),
     ...(props.qr.canViewDonations ? [{ id: 'donations', label: 'Donaties' }] : []),
+    ...(props.qr.canViewStudentRanking ? [{ id: 'ranking', label: 'Ranglijst' }] : []),
     ...(props.qr.canManageContent ? [{ id: 'website', label: 'Websitebeheer' }] : []),
 ]);
 const qrCodes = computed(() => ({
@@ -74,6 +80,11 @@ async function logout() {
                         <div><dt>E-mailadres</dt><dd class="break-all">{{ qr.account.email }}</dd></div>
                         <div v-if="qr.account.studentNumber"><dt>Studentnummer</dt><dd>{{ qr.account.studentNumber }}</dd></div>
                         <div><dt>Aanwezigheid</dt><dd>{{ qr.account.isPresent ? 'Ingecheckt' : 'Niet ingecheckt' }}</dd></div>
+                        <div v-if="qr.account.discordCode" class="sm:col-span-2">
+                            <dt>Discord-code</dt>
+                            <dd><strong class="font-mono tracking-widest">{{ qr.account.discordCode }}</strong></dd>
+                            <p class="account-muted mt-1">{{ qr.account.discordLinked ? 'Gekoppeld aan Discord.' : 'Stuur deze code naar de bot op onze Discord-server.' }}</p>
+                        </div>
                     </dl>
                     <div class="flex flex-wrap gap-2 border-t border-slate-100 pt-4">
                         <ActionButton :href="qr.endpoints.passkeys" variant="outline" icon="lock">Online sleutels beheren</ActionButton>
@@ -83,7 +94,7 @@ async function logout() {
                 <section v-if="qr.personalFundraising" class="grid min-w-0 content-start gap-4" aria-label="Persoonlijke donatieteller">
                     <DonationCounter :fundraising="qr.personalFundraising" :challenges="[]" :endpoint="qr.endpoints.personalDonationTotal" title="Persoonlijke donatieteller" :show-next-challenge="false" show-goal-status />
                     <p class="account-muted">Alleen bevestigde, aan jou gekoppelde donaties tellen mee. Donaties via de stichting worden nog niet automatisch verwerkt.</p>
-                    <ActionButton v-if="qr.flyer" :href="qr.flyer.donationCode.url" variant="outline" class="justify-self-start">Bekijk mijn donatiepagina</ActionButton>
+                    <ActionButton v-if="studentPage?.url || qr.flyer" :href="studentPage?.url || qr.flyer.donationCode.url" variant="outline" class="justify-self-start">Bekijk mijn donatiepagina</ActionButton>
                 </section>
                 <section v-else class="account-card grid min-w-0 content-start gap-4" aria-labelledby="personal-donation-title">
                     <header class="flex items-start justify-between gap-3">
@@ -106,11 +117,17 @@ async function logout() {
             </details>
         </section>
 
+        <section v-if="canEditStudentPage" id="account-panel-student-page" role="tabpanel" aria-labelledby="account-tab-student-page" :hidden="activeSection !== 'student-page'">
+            <AccountStudentPage v-if="visitedSections.includes('student-page')" :student-page="studentPage" :themes="qr.studentPageThemes" :fundraising="qr.personalFundraising" :endpoint="qr.endpoints.studentPageUpdate" @saved="studentPage = $event" />
+        </section>
         <section v-if="qr.canManage" id="account-panel-registrations" role="tabpanel" aria-labelledby="account-tab-registrations" :hidden="activeSection !== 'registrations'">
             <AccountRegistrations v-if="visitedSections.includes('registrations')" :endpoints="qr.endpoints" />
         </section>
         <section v-if="qr.canViewDonations" id="account-panel-donations" role="tabpanel" aria-labelledby="account-tab-donations" :hidden="activeSection !== 'donations'">
             <AccountDonations v-if="visitedSections.includes('donations')" :endpoint="qr.endpoints.donations" />
+        </section>
+        <section v-if="qr.canViewStudentRanking" id="account-panel-ranking" role="tabpanel" aria-labelledby="account-tab-ranking" :hidden="activeSection !== 'ranking'">
+            <StudentRanking v-if="visitedSections.includes('ranking')" :endpoint="qr.endpoints.studentRanking" full-ranking />
         </section>
         <section v-if="qr.canManageContent" id="account-panel-website" role="tabpanel" aria-labelledby="account-tab-website" :hidden="activeSection !== 'website'">
             <ContentManagement v-if="visitedSections.includes('website')" :endpoints="qr.endpoints" :can-manage-challenge-ladder="qr.canManageChallengeLadder" />
