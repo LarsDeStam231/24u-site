@@ -37,6 +37,8 @@ class RegistrationSchemaTest extends TestCase
             'discord_code',
             'discord_user_id',
             'discord_verified_at',
+            'page_theme',
+            'bio',
         ], Schema::getColumnListing('users'));
     }
 

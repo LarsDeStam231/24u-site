@@ -10,7 +10,9 @@ const props = defineProps({
     foundation: { type: Object, required: true },
     limits: { type: Object, required: true },
     studentToken: { type: String, default: null },
+    fixedStudentId: { type: Number, default: null },
     studentName: { type: String, default: null },
+    students: { type: Array, default: () => [] },
 });
 
 const presets = [500, 1000, 2500, 5000];
@@ -19,16 +21,19 @@ const customAmount = ref('');
 const name = ref('');
 const email = ref('');
 const anonymous = ref(false);
+const studentId = ref('');
 const busy = ref(false);
 const errors = ref({});
 const error = ref('');
-const inputClass = 'w-full rounded border border-slate-300 bg-white p-3 font-normal text-slate-950';
+const inputClass = 'w-full rounded-lg border border-slate-200 bg-white p-3 text-sm font-normal text-slate-950 placeholder:text-slate-400 focus:border-rose-400 focus:outline-none focus:ring-4 focus:ring-rose-100/70';
 
 const amountCents = computed(() => (String(customAmount.value).trim() === ''
     ? presetCents.value
     : Math.round(Number(String(customAmount.value).trim().replace(',', '.')) * 100)));
 const validAmount = computed(() => Number.isInteger(amountCents.value)
     && amountCents.value >= props.limits.minCents && amountCents.value <= props.limits.maxCents);
+const sponsoredStudentName = computed(() => props.studentName
+    || props.students.find(student => student.id === studentId.value)?.name);
 
 function choosePreset(cents) {
     presetCents.value = cents;
@@ -44,7 +49,8 @@ async function donate() {
     try {
         const response = await axios.post(props.endpoint, {
             amountCents: amountCents.value, name: name.value, email: email.value,
-            anonymous: anonymous.value, student: props.studentToken,
+            anonymous: anonymous.value,
+            ...(props.studentToken ? { student: props.studentToken } : { studentId: props.fixedStudentId || studentId.value || null }),
         });
         window.location.assign(response.data.checkoutUrl);
     } catch (failure) {
@@ -60,42 +66,75 @@ async function donate() {
 </script>
 
 <template>
-    <section id="doneren" class="content-card donation-card" aria-labelledby="donation-title">
-        <p class="section-label">Doneren</p>
-        <h2 id="donation-title">{{ studentName ? `Steun de actie van ${studentName}` : 'Help wensen mogelijk maken!' }}</h2>
+    <section id="doneren" class="content-card donation-card donation-form" aria-labelledby="donation-title">
+        <header class="donation-form-heading flex items-start justify-between gap-4">
+            <div class="min-w-0">
+                <p class="section-label">Jouw donatie</p>
+                <h2 id="donation-title">{{ sponsoredStudentName ? `Steun de actie van ${sponsoredStudentName}` : 'Help wensen mogelijk maken!' }}</h2>
+            </div>
+            <span class="donation-form-icon flex size-11 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-500"><AppIcon name="heart" /></span>
+        </header>
         <p class="card-introduction">Jouw donatie helpt {{ foundation.name }} om bijzondere wensen waar te maken. Ieder bedrag maakt verschil.</p>
-        <form class="grid gap-5" :aria-busy="busy" @submit.prevent="donate">
-            <fieldset class="grid gap-3">
-                <legend class="font-bold">Kies een bedrag</legend>
+        <form class="grid gap-6" :aria-busy="busy" @submit.prevent="donate">
+            <fieldset class="donation-amount-section grid min-w-0 gap-3">
+                <legend class="donation-section-title font-bold">Kies een bedrag</legend>
                 <div class="donation-presets">
                     <button v-for="cents in presets" :key="cents" type="button" class="donation-preset" :aria-pressed="String(customAmount).trim() === '' && presetCents === cents" :disabled="busy" @click="choosePreset(cents)">{{ formatMoney(cents) }}</button>
                 </div>
                 <label class="grid gap-2 font-bold" for="donation-amount">
                     Of vul zelf een bedrag in (€)
-                    <input id="donation-amount" v-model="customAmount" name="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="Bijvoorbeeld 15" :disabled="busy" :aria-invalid="Boolean(errors.amountCents) || !validAmount" aria-describedby="donation-amount-help" :class="inputClass" />
+                    <span class="donation-amount-input relative block">
+                        <span class="donation-currency pointer-events-none absolute inset-y-0 left-4 flex items-center text-slate-400" aria-hidden="true">€</span>
+                        <input id="donation-amount" v-model="customAmount" name="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="Bijvoorbeeld 15" :disabled="busy" :aria-invalid="Boolean(errors.amountCents) || !validAmount" aria-describedby="donation-amount-help" :class="[inputClass, 'pl-10']" />
+                    </span>
                 </label>
                 <p id="donation-amount-help" class="donation-note" :class="{ 'form-error': errors.amountCents || !validAmount }" :role="errors.amountCents || !validAmount ? 'alert' : undefined">
                     {{ errors.amountCents?.[0] || `Je kunt tussen ${formatMoney(limits.minCents)} en ${formatMoney(limits.maxCents)} doneren.` }}
                 </p>
             </fieldset>
-            <label class="grid gap-2 font-bold" for="donation-name">
-                Naam
-                <input id="donation-name" v-model="name" name="name" type="text" required maxlength="255" autocomplete="name" :disabled="busy" :aria-invalid="Boolean(errors.name)" :class="inputClass" />
-                <span v-if="errors.name" role="alert" class="form-error font-normal">{{ errors.name[0] }}</span>
-            </label>
-            <label class="grid gap-2 font-bold" for="donation-email">
-                E-mailadres
-                <input id="donation-email" v-model="email" name="email" type="email" required maxlength="255" autocomplete="email" :disabled="busy" :aria-invalid="Boolean(errors.email)" :class="inputClass" />
-                <span v-if="errors.email" role="alert" class="form-error font-normal">{{ errors.email[0] }}</span>
-            </label>
-            <label class="flex items-center gap-3" for="donation-anonymous">
+            <div v-if="!studentToken && !fixedStudentId" class="donation-recipient grid gap-2">
+                <label class="grid gap-2 font-bold" for="donation-student">
+                    <span class="flex flex-wrap items-center justify-between gap-2">
+                        <span>Welke student wil je sponsoren?</span>
+                        <span class="donation-optional">Optioneel</span>
+                    </span>
+                    <select id="donation-student" v-model="studentId" name="studentId" :disabled="busy || !students.length" :aria-invalid="Boolean(errors.studentId)" aria-describedby="donation-student-help" :class="inputClass">
+                        <option value="">Geen specifieke student</option>
+                        <option v-for="student in students" :key="student.id" :value="student.id">{{ student.name }}</option>
+                    </select>
+                </label>
+                <p id="donation-student-help" class="donation-note">Je donatie telt altijd mee voor het algemene totaal. Kies je een student, dan telt deze ook mee voor die student.</p>
+                <p v-if="errors.studentId" role="alert" class="form-error">{{ errors.studentId[0] }}</p>
+            </div>
+            <fieldset class="donation-details-section grid min-w-0 gap-3">
+                <legend class="donation-section-title font-bold">Jouw gegevens</legend>
+                <div class="grid min-w-0 gap-4 sm:grid-cols-2">
+                    <label class="grid min-w-0 gap-2 font-bold" for="donation-name">
+                        Naam
+                        <input id="donation-name" v-model="name" name="name" type="text" required maxlength="255" autocomplete="name" placeholder="Voor- en achternaam" :disabled="busy" :aria-invalid="Boolean(errors.name)" :class="inputClass" />
+                        <span v-if="errors.name" role="alert" class="form-error font-normal">{{ errors.name[0] }}</span>
+                    </label>
+                    <label class="grid min-w-0 gap-2 font-bold" for="donation-email">
+                        E-mailadres
+                        <input id="donation-email" v-model="email" name="email" type="email" required maxlength="255" autocomplete="email" placeholder="jij@voorbeeld.nl" :disabled="busy" :aria-invalid="Boolean(errors.email)" :class="inputClass" />
+                        <span v-if="errors.email" role="alert" class="form-error font-normal">{{ errors.email[0] }}</span>
+                    </label>
+                </div>
+            </fieldset>
+            <label class="donation-anonymous flex items-center gap-3" for="donation-anonymous">
                 <input id="donation-anonymous" v-model="anonymous" name="anonymous" type="checkbox" :disabled="busy" />
                 Anoniem doneren: toon mijn naam niet
             </label>
             <p v-if="errors.student || error" role="alert" class="rounded border border-red-300 bg-red-50 p-4 text-red-950">{{ errors.student?.[0] || error }}</p>
-            <ActionButton type="submit" icon="heart" :disabled="busy || !validAmount">{{ busy ? 'Betaling starten…' : `Doneer ${validAmount ? formatMoney(amountCents) : ''}`.trim() }}</ActionButton>
+            <div class="donation-checkout grid gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4">
+                <div class="donation-checkout-total flex items-baseline justify-between gap-3">
+                    <span>Jouw bijdrage</span>
+                    <strong>{{ validAmount ? formatMoney(amountCents) : '—' }}</strong>
+                </div>
+                <ActionButton type="submit" icon="heart" class="donation-submit" :disabled="busy || !validAmount">{{ busy ? 'Betaling starten…' : `Doneer ${validAmount ? formatMoney(amountCents) : ''}`.trim() }}</ActionButton>
+                <p class="donation-security"><AppIcon name="shield" />Veilig betalen via Mollie. Je bankgegevens blijven privé.</p>
+            </div>
         </form>
-        <p class="donation-security"><AppIcon name="shield" />Je betaalt veilig via Mollie. Wij ontvangen geen bank- of kaartgegevens.</p>
         <p class="donation-note">Na je betaling telt je donatie automatisch mee in de tussenstand.</p>
     </section>
 </template>

@@ -7,6 +7,7 @@ use App\Models\User;
 use App\QrCredentials;
 use App\QrImage;
 use App\QrPageData;
+use App\StudentPageData;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -17,7 +18,7 @@ use Illuminate\View\View;
 
 class QrAccountController extends Controller
 {
-    public function index(Request $request, QrPageData $pages, QrCredentials $credentials, QrImage $images, FundraisingTotal $total): View
+    public function index(Request $request, QrPageData $pages, QrCredentials $credentials, QrImage $images, FundraisingTotal $total, StudentPageData $studentPages): View
     {
         $user = $request->user();
         $codes = $credentials->publicCodes($user);
@@ -38,6 +39,8 @@ class QrAccountController extends Controller
             'codes' => $codes,
             'shareableCodes' => $shareableCodes,
             'flyer' => $flyer,
+            'studentPage' => $user->role === 'student' ? $studentPages->profile($user) : null,
+            'studentPageThemes' => config('event.event.studentPageThemes'),
             'personalFundraising' => $user->role === 'student' ? [
                 'goalCents' => config('event.event.studentFundraising.goalCents'),
                 'raisedCents' => $total->raisedCentsForStudent($user),

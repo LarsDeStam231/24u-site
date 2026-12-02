@@ -18,9 +18,13 @@ use Mollie\Api\Exceptions\MollieException;
 
 class DonationController extends Controller
 {
-    public function index(EventPageData $eventPageData): View
+    public function index(EventPageData $eventPageData, FundraisingTotal $total): View
     {
-        return view('site', ['pageData' => $eventPageData->forPage('donations')]);
+        $pageData = $this->donationPageData($eventPageData);
+        $pageData['page']['studentRanking'] = $total->studentRanking(5);
+        $pageData['links']['studentRanking'] = route('students.ranking');
+
+        return view('site', compact('pageData'));
     }
 
     public function total(FundraisingTotal $total): JsonResponse
@@ -42,14 +46,24 @@ class DonationController extends Controller
             'email' => ['required', 'email:rfc', 'max:255'],
             'anonymous' => ['sometimes', 'boolean'],
             'student' => ['nullable', 'string', 'regex:/^[A-Za-z0-9]{64}$/'],
+            'studentId' => ['nullable', 'integer', 'min:1', 'prohibits:student'],
         ], [
             'amountCents.*' => 'Kies een bedrag tussen € '.$this->euros($limits['minCents']).' en € '.$this->euros($limits['maxCents']).'.',
             'name.*' => 'Vul je naam in.',
             'email.*' => 'Vul een geldig e-mailadres in.',
             'student.*' => 'Deze donatielink is ongeldig.',
+            'studentId.*' => 'Kies een geldige student.',
         ]);
 
         $student = isset($data['student']) ? $this->studentFor($data['student']) : null;
+
+        if (isset($data['studentId'])) {
+            $student = User::query()->sponsorable()->find($data['studentId']);
+
+            if (! $student) {
+                throw ValidationException::withMessages(['studentId' => 'Deze student kan niet worden gesponsord. Kies een andere student.']);
+            }
+        }
 
         $donation = new Donation;
         $donation->donor_id = $this->donorFor(trim($data['name']), Str::lower($data['email']))->id;
@@ -85,7 +99,7 @@ class DonationController extends Controller
             $donation = rescue(fn (): ?Donation => $payments->sync($donation->payment_id), $donation) ?? $donation;
         }
 
-        $pageData = $eventPageData->forPage('donations');
+        $pageData = $this->donationPageData($eventPageData);
         $pageData['page']['donationResult'] = [
             'status' => $donation->status,
             'amountCents' => (int) round((float) $donation->amount * 100),
@@ -96,13 +110,25 @@ class DonationController extends Controller
 
     private function studentFor(string $donationToken): User
     {
-        $student = User::query()->where('donation_token', $donationToken)->first();
+        $student = User::query()->sponsorable()->where('donation_token', $donationToken)->first();
 
-        if (! $student || ! $student->isApproved() || $student->role !== 'student' || ! $student->name) {
+        if (! $student) {
             throw ValidationException::withMessages(['student' => 'Deze donatielink is ongeldig.']);
         }
 
         return $student;
+    }
+
+    /** @return array<string, mixed> */
+    private function donationPageData(EventPageData $eventPageData): array
+    {
+        $pageData = $eventPageData->forPage('donations');
+        $pageData['page']['students'] = User::query()->sponsorable()->orderBy('name')->orderBy('id')
+            ->get(['id', 'name'])
+            ->map(fn (User $student): array => ['id' => $student->id, 'name' => trim($student->name)])
+            ->all();
+
+        return $pageData;
     }
 
     private function donorFor(string $name, string $email): Donor

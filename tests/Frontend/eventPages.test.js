@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { compileScript, parse } from '@vue/compiler-sfc';
+import { compileScript, compileTemplate, parse } from '@vue/compiler-sfc';
 import { createRenderer, createSSRApp, h, nextTick } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import axios from 'axios';
@@ -27,8 +27,14 @@ async function compileComponent(filename) {
     if (modules.has(filename.href)) return modules.get(filename.href);
 
     const { descriptor } = parse(await readFile(filename, 'utf8'));
-    const compiled = compileScript(descriptor, { id: filename.pathname, inlineTemplate: true });
-    let code = compiled.content;
+    let code;
+    if (descriptor.script || descriptor.scriptSetup) {
+        code = compileScript(descriptor, { id: filename.pathname, inlineTemplate: true }).content;
+    } else {
+        const compiled = compileTemplate({ source: descriptor.template.content, filename: filename.pathname, id: filename.pathname });
+        assert.deepEqual(compiled.errors, []);
+        code = `${compiled.code}\nexport default { render };`;
+    }
 
     for (const match of [...code.matchAll(/from (['"])([^'"]+)\1/g)]) {
         const specifier = match[2];
@@ -50,6 +56,9 @@ async function compileComponent(filename) {
 const DonationCounter = await loadComponent('components/home/DonationCounter.vue');
 const DonationCard = await loadComponent('components/home/DonationCard.vue');
 const DonationForm = await loadComponent('components/home/DonationForm.vue');
+const StudentRanking = await loadComponent('components/home/StudentRanking.vue');
+const DonationPage = await loadComponent('pages/DonationPage.vue');
+const QrPage = await loadComponent('pages/QrPage.vue');
 const ChallengesPage = await loadComponent('pages/ChallengesPage.vue');
 const ProgramPage = await loadComponent('pages/ProgramPage.vue');
 const ProgramCard = await loadComponent('components/home/ProgramCard.vue');
@@ -60,6 +69,12 @@ const AccountDashboard = await loadComponent('components/account/AccountDashboar
 const AccountQrCodes = await loadComponent('components/account/AccountQrCodes.vue');
 const SectionTabs = await loadComponent('components/ui/SectionTabs.vue');
 const PersonalFlyer = await loadComponent('components/account/PersonalFlyer.vue');
+const StudentsSection = await loadComponent('components/home/StudentsSection.vue');
+const StudentCard = await loadComponent('components/ui/StudentCard.vue');
+const AccountStudentPage = await loadComponent('components/account/AccountStudentPage.vue');
+const StudentDonationPage = await loadComponent('pages/StudentDonationPage.vue');
+const HomePage = await loadComponent('pages/HomePage.vue');
+const ParticipantsPage = await loadComponent('pages/ParticipantsPage.vue');
 
 function node(type, text = '') {
     return {
@@ -348,6 +363,7 @@ test('the donation form sends the chosen amount in cents and continues to the ch
     await submit();
 
     assert.match(text(root), /Steun de actie van Sam/);
+    assert.equal(descendants(root, element => element.props.id === 'donation-student').length, 0);
     assert.deepEqual(sent, [{ url: '/doneren', payload: { amountCents: 2500, name: '', email: '', anonymous: false, student: 'b'.repeat(64) } }]);
     assert.deepEqual(visited, ['https://www.mollie.com/checkout/test']);
 });
@@ -363,6 +379,194 @@ test('the donation form shows server errors and lets the donor try again', async
     assert.match(text(root), /Vul een geldig e-mailadres in\./);
     assert.equal(descendants(root, element => element.type === 'button' && element.props.type === 'submit')[0].props.disabled, false);
     assert.deepEqual(visited, []);
+});
+
+test('a donor can choose any registered student by full name and the form submits that account id', async (t) => {
+    browser(t, () => response(0));
+    const sent = [];
+    const students = ['Lisa Jansen', 'Sam de Vries', 'Noah Bakker', 'Emma Smit', 'Yara Visser', 'Zoë van Dijk']
+        .map((name, index) => ({ id: index + 1, name }));
+    const { root, submit } = donationForm(t, async (url, payload) => {
+        sent.push(payload);
+        return { data: { checkoutUrl: 'https://www.mollie.com/checkout/student' } };
+    }, { students });
+    const selector = field(root, 'Welke student wil je sponsoren?');
+
+    assert.deepEqual(selector.options.map(text), ['Geen specifieke student', ...students.map(student => student.name)]);
+    selector.props['onUpdate:modelValue'](6);
+    field(root, 'Naam').props['onUpdate:modelValue']('Dana Donateur');
+    field(root, 'E-mailadres').props['onUpdate:modelValue']('dana@example.com');
+    field(root, 'Anoniem doneren').props['onUpdate:modelValue'](true);
+    await nextTick();
+
+    assert.match(text(root), /Steun de actie van Zoë van Dijk/);
+    assert.match(text(root), /algemene totaal/);
+    await submit();
+
+    assert.deepEqual(sent, [{ amountCents: 1000, name: 'Dana Donateur', email: 'dana@example.com', anonymous: true, studentId: 6 }]);
+});
+
+test('clearing a student selection submits a general donation rather than the previous student', async (t) => {
+    const sent = [];
+    const { root, submit } = donationForm(t, async (url, payload) => {
+        sent.push(payload);
+        return { data: { checkoutUrl: 'https://www.mollie.com/checkout/general' } };
+    }, { students: [{ id: 7, name: 'Lisa Jansen' }] });
+    const selector = field(root, 'Welke student wil je sponsoren?');
+    selector.props['onUpdate:modelValue'](7);
+    await nextTick();
+    selector.props['onUpdate:modelValue']('');
+    await nextTick();
+    await submit();
+
+    assert.equal(sent[0].studentId, null);
+    assert.equal('student' in sent[0], false);
+    assert.match(text(root), /Help wensen mogelijk maken!/);
+});
+
+test('student selection errors are shown without discarding the selected account', async (t) => {
+    const sent = [];
+    const { root, submit } = donationForm(t, async (url, payload) => {
+        sent.push(payload);
+        throw { response: { status: 422, data: { errors: { studentId: ['Deze student kan niet worden gesponsord. Kies een andere student.'] } } } };
+    }, { students: [{ id: 7, name: 'Lisa Jansen' }] });
+    field(root, 'Welke student wil je sponsoren?').props['onUpdate:modelValue'](7);
+    await nextTick();
+    await submit();
+    await nextTick();
+
+    assert.match(text(root), /Deze student kan niet worden gesponsord/);
+    assert.match(text(root), /Steun de actie van Lisa Jansen/);
+    assert.equal(field(root, 'Welke student wil je sponsoren?').props.disabled, false);
+    assert.equal(sent[0].studentId, 7);
+});
+
+const initialRanking = [{ id: 7, name: 'Lisa Jansen', rank: 1, raisedCents: 2500 }];
+const rankingResponse = students => ({ ok: true, json: async () => ({ students }) });
+
+test('the top five refreshes every ten seconds, preserves the last stand offline and recovers after a refund', async (t) => {
+    let offline = true;
+    const flow = browser(t, () => {
+        if (offline) throw new Error('Offline');
+        return rankingResponse([{ id: 8, name: 'Sam de Vries', rank: 1, raisedCents: 1250 }]);
+    });
+    const { root } = mount(t, StudentRanking, { endpoint: '/donations/students/top', students: initialRanking });
+    await flushUpdates();
+
+    assert.match(text(root), /Top 5 studenten/);
+    assert.match(text(root), /Lisa Jansen/);
+    assert.match(text(root), /€\s*25/);
+    assert.match(text(root), /tijdelijk niet bereikbaar/);
+    assert.equal([...flow.timers.values()][0].delay, 10000);
+    assert.equal(flow.requests[0].options.cache, 'no-store');
+
+    offline = false;
+    await flow.refresh();
+
+    assert.match(text(root), /Sam de Vries/);
+    assert.match(text(root), /€\s*12,50/);
+    assert.doesNotMatch(text(root), /Lisa Jansen|tijdelijk niet bereikbaar/);
+});
+
+test('an empty top five shows an honest starting state without inventing students or amounts', async (t) => {
+    browser(t, () => rankingResponse([]));
+    const { root } = mount(t, StudentRanking, { endpoint: '/donations/students/top', students: [] });
+    await flushUpdates();
+
+    assert.match(text(root), /Na de eerste bevestigde studentendonatie/);
+    assert.equal(descendants(root, element => element.type === 'li').length, 0);
+    assert.doesNotMatch(text(root), /€|Ranglijst laden/);
+});
+
+test('a ranking without initial data can be retried after the initial request fails', async (t) => {
+    let offline = true;
+    browser(t, () => offline ? { ok: false } : rankingResponse(initialRanking));
+    const { root } = mount(t, StudentRanking, { endpoint: '/account/studenten/ranglijst', fullRanking: true });
+    await flushUpdates();
+
+    assert.match(text(root), /tijdelijk niet bereikbaar/);
+    assert.doesNotMatch(text(root), /geen goedgekeurde studenten/);
+    offline = false;
+    await clickButton(root, 'Vernieuwen');
+    await flushUpdates();
+
+    assert.match(text(root), /Lisa Jansen/);
+    assert.doesNotMatch(text(root), /tijdelijk niet bereikbaar/);
+});
+
+test('ranking refreshes cannot overlap and unmounting stops further requests', async (t) => {
+    let finish;
+    const flow = browser(t, () => new Promise(resolve => { finish = resolve; }));
+    const { unmount } = mount(t, StudentRanking, { endpoint: '/donations/students/top', students: initialRanking });
+    const refresh = [...flow.timers.values()][0].callback;
+    await refresh();
+
+    assert.equal(flow.requests.length, 1);
+    unmount();
+    assert.equal(flow.timers.size, 0);
+    finish(rankingResponse([]));
+    await flushUpdates();
+    await refresh();
+    assert.equal(flow.requests.length, 1);
+});
+
+test('student names in the ranking and the sponsorship selector are escaped as text', async () => {
+    const name = '<script>alert("student")</script>';
+    const ranking = await renderToString(createSSRApp({ render: () => h(StudentRanking, {
+        endpoint: '/donations/students/top', students: [{ id: 7, name, rank: 1, raisedCents: 2500 }],
+    }) }));
+    const form = await renderToString(createSSRApp({ render: () => h(DonationForm, {
+        endpoint: '/doneren', foundation: { name: 'Wensstichting Drenthe' }, limits: { minCents: 100, maxCents: 500000 },
+        students: [{ id: 7, name }],
+    }) }));
+
+    for (const html of [ranking, form]) {
+        assert.match(html, /&lt;script&gt;/);
+        assert.doesNotMatch(html, /<script>/);
+    }
+});
+
+function donationPageData(overrides = {}) {
+    return {
+        event: {
+            name: '24 Uur Live', year: 2026, images: { hero: '/hero.png', foundation: '/foundation.png' },
+            fundraising, challenges, donation: { minCents: 100, maxCents: 500000 },
+            foundation: { name: 'Wensstichting Drenthe', url: 'https://example.com', description: 'Samen wensen waarmaken.' },
+        },
+        page: { name: 'donations', heading: 'Doneren', students: [{ id: 7, name: 'Lisa Jansen' }], studentRanking: initialRanking },
+        links: { donationStore: '/doneren', donationTotal: '/donations/total', studentRanking: '/donations/students/top', about: '/over-ons' },
+        ...overrides,
+    };
+}
+
+test('the general donation page shows the top five in the sidebar under the total and outside the form', async (t) => {
+    browser(t, url => url === '/donations/students/top' ? rankingResponse(initialRanking) : response(2500));
+    const { root } = mount(t, DonationPage, donationPageData());
+    await flushUpdates();
+    const sidebar = descendants(root, element => element.type === 'aside')[0];
+    const counter = withClass(sidebar, 'donation-counter')[0];
+    const ranking = withClass(sidebar, 'student-ranking')[0];
+    const foundation = withClass(sidebar, 'prose-card')[0];
+    const form = descendants(root, element => element.type === 'form')[0];
+
+    assert.ok(sidebar.children.indexOf(counter) < sidebar.children.indexOf(ranking));
+    assert.ok(sidebar.children.indexOf(ranking) < sidebar.children.indexOf(foundation));
+    assert.equal(withClass(form, 'student-ranking').length, 0);
+    assert.equal(field(root, 'Welke student wil je sponsoren?').options[1].text, 'Lisa Jansen');
+});
+
+test('a payment return page does not show or fetch a student ranking', async (t) => {
+    const flow = browser(t, () => response(2500));
+    const props = donationPageData();
+    delete props.links.studentRanking;
+    delete props.page.studentRanking;
+    props.page.donationResult = { status: 'completed', amountCents: 2500 };
+    const { root } = mount(t, DonationPage, props);
+    await flushUpdates();
+
+    assert.match(text(root), /Bedankt voor je donatie/);
+    assert.equal(withClass(root, 'student-ranking').length, 0);
+    assert.deepEqual(flow.requests.map(request => request.url), ['/donations/total']);
 });
 
 test('challenge filters and the next milestone update when the polled total changes', async (t) => {
@@ -748,6 +952,63 @@ test('the donations tab is admin-only and lists donations with totals and a stat
     ]);
 });
 
+test('the full ranking tab loads all students only when an authorized organizer opens it', async (t) => {
+    const students = Array.from({ length: 7 }, (_, index) => ({
+        id: index + 1, name: `Deelnemer ${index + 1}`, rank: index + 1, raisedCents: index === 6 ? 0 : 10000 - index * 1000,
+    }));
+    const flow = browser(t, () => rankingResponse(students));
+    const endpoints = { ...accountData().endpoints, studentRanking: '/account/studenten/ranglijst' };
+    const { root } = mount(t, AccountDashboard, { qr: accountData({ canViewStudentRanking: true, endpoints }) });
+
+    assert.deepEqual(descendants(root, element => element.props.role === 'tab').map(text), ['Algemeen', 'Ranglijst']);
+    assert.equal(flow.requests.length, 0);
+    await clickButton(root, 'Ranglijst');
+    await flushUpdates();
+
+    assert.match(text(root), /Ranglijst studenten/);
+    assert.match(text(root), /Deelnemer 7/);
+    assert.equal(descendants(withClass(root, 'student-ranking')[0], element => element.type === 'li').length, 7);
+    assert.deepEqual(flow.requests.map(request => request.url), ['/account/studenten/ranglijst']);
+    await clickButton(root, 'Algemeen');
+    await clickButton(root, 'Ranglijst');
+    assert.equal(flow.requests.length, 1);
+});
+
+test('the actual account page renders the student dashboard with its personal total and Discord details', async (t) => {
+    const flow = browser(t, () => response(1250));
+    window.location = { hash: '', pathname: '/account', search: '' };
+    const qr = accountData({
+        mode: 'account', authenticated: true, personalFundraising: { goalCents: 50000, raisedCents: 1250 },
+        account: { name: 'Lisa Jansen', email: 'lisa@example.com', role: 'student', discordCode: 'ABCD2345', discordLinked: true },
+    });
+    const { root } = mount(t, QrPage, { qr, page: { name: 'qr' }, event: donationPageData().event, links: {} });
+    await flushUpdates();
+
+    assert.match(text(root), /Persoonlijke donatieteller/);
+    assert.match(text(root), /€\s*12,50/);
+    assert.match(text(root), /ABCD2345/);
+    assert.match(text(root), /Gekoppeld aan Discord/);
+    assert.deepEqual(flow.requests.map(request => request.url), ['/account/donations/total']);
+    assert.equal(withClass(root, 'student-ranking').length, 0);
+});
+
+test('the actual organization account page exposes the protected ranking through its dashboard tab', async (t) => {
+    browser(t, () => rankingResponse(initialRanking));
+    window.location = { hash: '', pathname: '/account', search: '' };
+    const qr = accountData({
+        mode: 'account', authenticated: true, canViewStudentRanking: true,
+        account: { name: 'Organisatie', email: 'organisatie@example.com', role: 'organisatie' },
+        endpoints: { ...accountData().endpoints, studentRanking: '/account/studenten/ranglijst' },
+    });
+    const { root } = mount(t, QrPage, { qr, page: { name: 'qr' }, event: donationPageData().event, links: {} });
+
+    await clickButton(root, 'Ranglijst');
+    await flushUpdates();
+
+    assert.match(text(root), /Ranglijst studenten/);
+    assert.match(text(root), /Lisa Jansen/);
+});
+
 test('QR selection shows only one code and labels the attendance QR as private', async (t) => {
     const { root } = mount(t, AccountQrCodes, { codes: {
         donation: { url: '/studenten/doneren/public', image: 'data:image/svg+xml;base64,personal' },
@@ -784,6 +1045,317 @@ for (const [key, index, target] of [
     assert.deepEqual(selected, [target === 0 ? 'general' : 'website']);
     assert.equal(focused, true);
     assert.equal(prevented, true);
+});
+
+const studentThemes = {
+    rose: { label: 'Rood', accent: '#be123c', tint: '#fff1f2' },
+    blue: { label: 'Blauw', accent: '#1d4ed8', tint: '#eff6ff' },
+    green: { label: 'Groen', accent: '#15803d', tint: '#f0fdf4' },
+};
+const studentPage = { id: 7, name: 'Lisa Jansen', bio: 'Ik doe mee om wensen waar te maken.', theme: 'rose', url: '/studenten/7' };
+
+function participantsData() {
+    return {
+        students: [
+            { ...studentPage, raisedCents: 2500 },
+            { id: 8, name: 'Zoë de Vries', bio: '', theme: 'blue', url: '/studenten/8', raisedCents: 0 },
+            { id: 9, name: 'Anna Bakker', bio: 'Samen maken we het verschil.', theme: 'green', url: '/studenten/9', raisedCents: 55000 },
+        ],
+        ranking: [{ id: 9, name: 'Anna Bakker', rank: 1, raisedCents: 55000 }, ...initialRanking.map(student => ({ ...student, rank: 2 }))],
+        themes: studentThemes, goalCents: 50000, endpoint: '/donations/students', rankingEndpoint: '/donations/students/top',
+    };
+}
+
+function publicStudentData() {
+    return {
+        event: { ...donationPageData().event, studentPageThemes: studentThemes },
+        qr: {
+            mode: 'donation', authenticated: false, studentPage, studentId: 7, studentToken: null,
+            personalFundraising: { goalCents: 50000, raisedCents: 2500 },
+            personalDonationTotalUrl: '/studenten/7/totaal', donateUrl: 'https://wensstichtingdrenthe.nl/doneren',
+        },
+        links: { donationStore: '/doneren', participants: '/deelnemers' },
+    };
+}
+
+test('a public student page without a QR token locks the donation to that student account', async (t) => {
+    const sent = [];
+    const { root, submit: donate } = donationForm(t, async (url, payload) => {
+        sent.push(payload);
+        return { data: { checkoutUrl: 'https://www.mollie.com/checkout/student' } };
+    }, { fixedStudentId: 7, studentName: 'Lisa Jansen' });
+
+    await donate();
+
+    assert.equal(descendants(root, element => element.props.id === 'donation-student').length, 0);
+    assert.equal(sent[0].studentId, 7);
+    assert.equal('student' in sent[0], false);
+    assert.match(text(root), /Steun de actie van Lisa Jansen/);
+});
+
+test('the separate participants page renders the existing top five and all students, not the homepage', async () => {
+    const data = participantsData();
+    const event = {
+        ...donationPageData().event, title: ['24 uur samen.', '1 goed doel.'], introduction: 'Samen voor het goede doel.',
+        images: { ...donationPageData().event.images, livestream: '/livestream.png' },
+        startsAt: '2026-12-16T10:00:00+01:00', endsAt: '2026-12-17T10:00:00+01:00',
+        location: { name: 'DCTerra', city: 'Emmen', street: 'Van Schaikweg 98', postcode: '7811 KL' },
+        stream: { live: false }, schedule: [], highlights: [], sponsorTiers: [], sponsorBenefits: [],
+        studentPageThemes: studentThemes, studentFundraising: { goalCents: 50000 },
+    };
+    const props = {
+        event, page: { name: 'participants', heading: 'Ontmoet onze deelnemers.', students: data.students, studentRanking: data.ranking },
+        links: {
+            ...donationPageData().links, students: data.endpoint, studentRanking: data.rankingEndpoint,
+            donations: '/doneren', challenges: '/challenges', program: '/programma', sponsors: '/sponsoren', livestream: '/livestream',
+        },
+    };
+    const html = await renderToString(createSSRApp({ render: () => h(ParticipantsPage, props) }));
+    const home = await renderToString(createSSRApp({ render: () => h(HomePage, props) }));
+    const participants = html.slice(html.indexOf('id="deelnemers"'));
+
+    assert.match(participants, /Top 5 studenten/);
+    assert.match(participants, /Alle studenten/);
+    assert.equal((participants.match(/class="student-card /g) || []).length, 3);
+    assert.match(participants, /href="\/studenten\/8"/);
+    assert.match(participants, /€\s*0/);
+    assert.ok(participants.indexOf('student-ranking') < participants.indexOf('students-grid'));
+    assert.match(html, /Ontmoet onze deelnemers/);
+    assert.doesNotMatch(home, /id="deelnemers"|student-card|student-ranking/);
+});
+
+test('the participants list supports accent-insensitive name search, clearing and amount sorting', async (t) => {
+    const data = participantsData();
+    data.students[0].raisedCents = 75000;
+    data.ranking = [{ ...initialRanking[0], raisedCents: 75000 }, { ...data.ranking[0], rank: 2 }];
+    browser(t, url => rankingResponse(url.endsWith('/top') ? data.ranking : data.students));
+    const { root } = mount(t, StudentsSection, data);
+    await flushUpdates();
+    const names = () => withClass(root, 'student-card').map(card => text(descendants(card, element => element.type === 'h3')[0]));
+
+    assert.deepEqual(names(), ['Anna Bakker', 'Lisa Jansen', 'Zoë de Vries']);
+    field(root, 'Zoek een student').props['onUpdate:modelValue']('zoe');
+    await nextTick();
+    assert.deepEqual(names(), ['Zoë de Vries']);
+    assert.match(text(root), /1 van 3 studenten/);
+
+    field(root, 'Zoek een student').props['onUpdate:modelValue']('bestaat niet');
+    await nextTick();
+    assert.match(text(root), /Geen studenten gevonden/);
+    await clickButton(root, 'Zoekopdracht wissen');
+    field(root, 'Sorteren op').props['onUpdate:modelValue']('raised');
+    await nextTick();
+
+    assert.deepEqual(names(), ['Lisa Jansen', 'Anna Bakker', 'Zoë de Vries']);
+    assert.equal(withClass(root, 'student-progress-track')[0].children[0].props.style.width, '100%');
+    assert.equal(withClass(root, 'student-progress-track')[2].children[0].props.style.width, '0%');
+});
+
+test('an empty participants list does not invent students and explains when they will appear', async (t) => {
+    browser(t, () => rankingResponse([]));
+    const { root } = mount(t, StudentsSection, { ...participantsData(), students: [], ranking: [] });
+    await flushUpdates();
+
+    assert.match(text(root), /zodra hun deelname is goedgekeurd/);
+    assert.equal(withClass(root, 'student-card').length, 0);
+    assert.match(text(root), /0 van 0 studenten/);
+});
+
+test('participants refresh their story, colour and amount while retaining the search and recovering offline', async (t) => {
+    const data = participantsData();
+    let updated = data.students;
+    let offline = false;
+    const flow = browser(t, url => {
+        if (url.endsWith('/top')) return rankingResponse(data.ranking);
+        if (offline) throw new Error('Offline');
+        return rankingResponse(updated);
+    });
+    const { root } = mount(t, StudentsSection, data);
+    const refresh = async () => {
+        await Promise.all([...flow.timers.values()].map(timer => timer.callback()));
+        await flushUpdates();
+    };
+    await flushUpdates();
+    field(root, 'Zoek een student').props['onUpdate:modelValue']('lisa');
+    await nextTick();
+    updated = [{ ...studentPage, bio: 'Mijn nieuwe verhaal.', theme: 'blue', raisedCents: 4000 }];
+    offline = true;
+    await refresh();
+    assert.match(text(root), /laatst bekende gegevens/);
+    assert.match(text(withClass(root, 'student-card')[0]), /€\s*25/);
+
+    offline = false;
+    await refresh();
+
+    assert.equal(field(root, 'Zoek een student').value, 'lisa');
+    assert.match(text(withClass(root, 'student-card')[0]), /Mijn nieuwe verhaal/);
+    assert.match(text(withClass(root, 'student-card')[0]), /€\s*40/);
+    assert.equal(withClass(root, 'student-card')[0].props.style['--student-accent'], '#1d4ed8');
+    assert.doesNotMatch(text(root), /laatst bekende gegevens/);
+    assert.ok([...flow.timers.values()].every(timer => timer.delay === 10000));
+});
+
+test('participants never overlap refreshes and dispose their polling when leaving the participants page', async (t) => {
+    let finish;
+    const data = participantsData();
+    const flow = browser(t, url => url.endsWith('/top')
+        ? rankingResponse(data.ranking) : new Promise(resolve => { finish = resolve; }));
+    const { root, unmount } = mount(t, StudentsSection, data);
+    await Promise.all([...flow.timers.values()].map(timer => timer.callback()));
+
+    assert.equal(flow.requests.filter(request => request.url === data.endpoint).length, 1);
+    const refresh = [...flow.timers.values()].at(-1).callback;
+    unmount();
+    finish(rankingResponse([]));
+    await flushUpdates();
+    await refresh();
+
+    assert.equal(flow.timers.size, 0);
+    assert.equal(flow.requests.filter(request => request.url === data.endpoint).length, 1);
+    assert.equal(withClass(root, 'student-card').length, 0);
+});
+
+test('students get a page editing tab beside General and keep their draft when switching tabs', async (t) => {
+    browser(t, () => response(2500));
+    const { root } = mount(t, AccountDashboard, { qr: accountData({
+        studentPage, studentPageThemes: studentThemes, personalFundraising: { goalCents: 50000, raisedCents: 2500 },
+        endpoints: { ...accountData().endpoints, studentPageUpdate: '/account/pagina' },
+    }) });
+
+    assert.deepEqual(descendants(root, element => element.props.role === 'tab').map(text), ['Algemeen', 'Pagina aanpassen']);
+    await clickButton(root, 'Pagina aanpassen');
+    field(root, 'Over mij en mijn actie').props['onUpdate:modelValue']('Mijn conceptverhaal.');
+    field(root, 'Blauw').props['onUpdate:modelValue']('blue');
+    await nextTick();
+    assert.match(text(withClass(root, 'student-card')[0]), /Mijn conceptverhaal/);
+    assert.equal(withClass(root, 'student-card')[0].props.style['--student-accent'], '#1d4ed8');
+    await clickButton(root, 'Algemeen');
+    await clickButton(root, 'Pagina aanpassen');
+
+    assert.equal(field(root, 'Over mij en mijn actie').value, 'Mijn conceptverhaal.');
+    assert.equal(descendants(root, element => element.props.id === 'account-panel-student-page')[0].props.hidden, false);
+});
+
+test('a non-student account never sees the page editing tab even if page data is supplied', (t) => {
+    const { root } = mount(t, AccountDashboard, { qr: accountData({
+        studentPage, account: { name: 'Organisatie', role: 'organisatie' },
+    }) });
+
+    assert.deepEqual(descendants(root, element => element.props.role === 'tab').map(text), ['Algemeen']);
+    assert.equal(withClass(root, 'student-page-editor').length, 0);
+});
+
+function pageEditor(t, patch) {
+    browser(t, () => response(0));
+    const originalPatch = axios.patch;
+    axios.patch = patch;
+    after(t, () => { axios.patch = originalPatch; });
+    const saved = [];
+    const { root } = mount(t, AccountStudentPage, {
+        studentPage, themes: studentThemes, fundraising: { goalCents: 50000, raisedCents: 2500 },
+        endpoint: '/account/pagina', onSaved: page => saved.push(page),
+    });
+
+    return { root, saved };
+}
+
+test('the editor saves only the chosen theme and bio and announces the saved public page', async (t) => {
+    const sent = [];
+    const updated = { ...studentPage, bio: 'Mijn opgeslagen verhaal.', theme: 'green' };
+    const { root, saved } = pageEditor(t, async (url, payload) => {
+        sent.push({ url, payload });
+        return { data: { message: 'Je pagina is aangepast.', studentPage: updated } };
+    });
+    field(root, 'Over mij en mijn actie').props['onUpdate:modelValue'](updated.bio);
+    field(root, 'Groen').props['onUpdate:modelValue']('green');
+    await nextTick();
+
+    await submit(root);
+
+    assert.deepEqual(sent, [{ url: '/account/pagina', payload: { bio: updated.bio, theme: 'green' } }]);
+    assert.deepEqual(saved, [updated]);
+    assert.match(text(root), /Je pagina is aangepast/);
+    assert.equal(descendants(root, element => element.type === 'a' && text(element) === 'Bekijk mijn pagina')[0].props.href, '/studenten/7');
+});
+
+test('a failed page save retains the draft and validation messages and can be retried', async (t) => {
+    let rejected = true;
+    const { root, saved } = pageEditor(t, async () => {
+        if (rejected) throw { response: { status: 422, data: { errors: { bio: ['Schrijf een bio van maximaal 1.000 tekens.'] } } } };
+        return { data: { message: 'Je pagina is aangepast.', studentPage: { ...studentPage, bio: 'Mijn concept.' } } };
+    });
+    field(root, 'Over mij en mijn actie').props['onUpdate:modelValue']('Mijn concept.');
+    await nextTick();
+    await submit(root);
+
+    assert.match(text(root), /Schrijf een bio van maximaal 1.000 tekens/);
+    assert.equal(field(root, 'Over mij en mijn actie').value, 'Mijn concept.');
+    assert.deepEqual(saved, []);
+    rejected = false;
+    await submit(root);
+
+    assert.equal(saved.length, 1);
+    assert.doesNotMatch(text(root), /Schrijf een bio van maximaal 1.000 tekens/);
+});
+
+test('the editor does not submit twice while a save is pending and preserves a draft after a network error', async (t) => {
+    let finish;
+    let calls = 0;
+    const { root, saved } = pageEditor(t, () => {
+        calls++;
+        return new Promise((resolve, reject) => { finish = reject; });
+    });
+    const pending = submit(root);
+    await submit(root);
+    assert.equal(calls, 1);
+    finish(new Error('Offline'));
+    await pending;
+
+    assert.match(text(root), /Je pagina kon niet worden opgeslagen/);
+    assert.equal(field(root, 'Over mij en mijn actie').value, studentPage.bio);
+    assert.deepEqual(saved, []);
+});
+
+test('the actual public student page shows its story, locks the recipient and polls the public personal meter', async (t) => {
+    const data = publicStudentData();
+    const flow = browser(t, () => response(3500));
+    window.location = { hash: '', pathname: '/studenten/7', search: '' };
+    const { root } = mount(t, QrPage, { ...data, page: { name: 'qr' } });
+    await flushUpdates();
+
+    assert.match(text(root), /Ik doe mee om wensen waar te maken/);
+    assert.match(text(root), /Opgehaald door Lisa Jansen/);
+    assert.match(text(withClass(root, 'counter-total')[0]), /€\s*35/);
+    assert.equal(descendants(root, element => element.props.id === 'donation-student').length, 0);
+    assert.deepEqual(flow.requests.map(request => request.url), ['/studenten/7/totaal']);
+    assert.equal(withClass(root, 'student-ranking').length, 0);
+    assert.equal(descendants(root, element => element.type === 'a' && element.props.href === '/deelnemers').length, 1);
+});
+
+test('without online payments the personal page clearly explains that foundation donations are not counted automatically', async (t) => {
+    browser(t, () => response(0));
+    const data = publicStudentData();
+    delete data.links.donationStore;
+    const { root } = mount(t, StudentDonationPage, data);
+    await flushUpdates();
+
+    assert.equal(descendants(root, element => element.type === 'form').length, 0);
+    assert.match(text(root), /niet automatisch aan de persoonlijke of algemene teller toegevoegd/);
+    assert.equal(descendants(root, element => element.type === 'a' && text(element) === 'Doneer via het goede doel')[0].props.href, data.qr.donateUrl);
+});
+
+test('student stories and names are escaped in both public cards and personal pages and unknown themes use the safe default', async () => {
+    const student = { ...studentPage, name: '<script>alert("name")</script>', bio: '<img src=x onerror=alert("bio")>', theme: 'red; background:url(javascript:alert(1))' };
+    const data = publicStudentData();
+    const card = await renderToString(createSSRApp({ render: () => h(StudentCard, { student, themes: studentThemes, goalCents: 50000 }) }));
+    const page = await renderToString(createSSRApp({ render: () => h(StudentDonationPage, { ...data, qr: { ...data.qr, studentPage: student } }) }));
+
+    for (const html of [card, page]) {
+        assert.match(html, /&lt;script&gt;/);
+        assert.match(html, /&lt;img src=x/);
+        assert.doesNotMatch(html, /<script>|<img src=x|javascript:/);
+        assert.match(html, /--student-accent:#be123c/);
+    }
 });
 
 function flyerBrowser(t, fails = false) {

@@ -25,6 +25,14 @@ return [
         ],
         'fundraising' => ['goalCents' => 1000000],
         'studentFundraising' => ['goalCents' => 50000],
+        'studentPageThemes' => [
+            'rose' => ['label' => 'Rood', 'accent' => '#be123c', 'tint' => '#fff1f2'],
+            'blue' => ['label' => 'Blauw', 'accent' => '#1d4ed8', 'tint' => '#eff6ff'],
+            'green' => ['label' => 'Groen', 'accent' => '#15803d', 'tint' => '#f0fdf4'],
+            'purple' => ['label' => 'Paars', 'accent' => '#7e22ce', 'tint' => '#faf5ff'],
+            'amber' => ['label' => 'Oranje', 'accent' => '#92400e', 'tint' => '#fffbeb'],
+            'teal' => ['label' => 'Turquoise', 'accent' => '#0f766e', 'tint' => '#f0fdfa'],
+        ],
         'donation' => ['minCents' => 100, 'maxCents' => 500000],
         'stream' => ['live' => false, 'url' => 'https://www.youtube.com/@DCterra24uur'],
         'highlights' => [
@@ -115,6 +123,10 @@ return [
         'donations' => [
             'route' => 'donations.index', 'label' => 'Doneren', 'heading' => 'Help wensen mogelijk maken.',
             'description' => 'Steun Wensstichting Drenthe. Doneer en help bijzondere wensen mogelijk maken.',
+        ],
+        'participants' => [
+            'route' => 'participants.index', 'label' => 'Deelnemers', 'heading' => 'Ontmoet onze deelnemers.',
+            'description' => 'Ontmoet de studenten achter onze actie. Bekijk de top 5, lees hun verhaal en help jouw favoriete deelnemer het donatiedoel te behalen.',
         ],
         'challenges' => [
             'route' => 'challenges.index', 'label' => 'Challenges', 'heading' => 'Hoe meer we ophalen, hoe meer we doen!',

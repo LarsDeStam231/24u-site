@@ -4,8 +4,10 @@ import { computed } from 'vue';
 import DonationCard from '../components/home/DonationCard.vue';
 import DonationForm from '../components/home/DonationForm.vue';
 import DonationCounter from '../components/home/DonationCounter.vue';
+import StudentRanking from '../components/home/StudentRanking.vue';
 import FoundationLogo from '../components/home/FoundationLogo.vue';
 import ActionButton from '../components/ui/ActionButton.vue';
+import AppIcon from '../components/ui/AppIcon.vue';
 import { formatMoney } from '../utils/format';
 
 const props = defineProps({
@@ -30,22 +32,40 @@ const result = computed(() => {
 </script>
 
 <template>
-    <div>
-        <PageHeading :page="page" :event="event" />
-        <div class="page-container detail-content detail-columns">
-            <div class="detail-stack">
+    <div class="donation-page">
+        <PageHeading class="donation-page-heading" :page="page" :event="event" />
+        <div class="page-container donation-layout grid items-start gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-8">
+            <div class="grid min-w-0 gap-5">
                 <section v-if="result" class="content-card donation-result" role="status">
                     <h2>{{ result.title }}</h2>
                     <p>{{ result.text }}</p>
                 </section>
-                <DonationForm v-if="links.donationStore" :endpoint="links.donationStore" :foundation="event.foundation" :limits="event.donation" />
+                <DonationForm v-if="links.donationStore" :endpoint="links.donationStore" :foundation="event.foundation" :limits="event.donation" :students="page.students || []" />
                 <DonationCard v-else :foundation="event.foundation" />
+                <section v-if="!links.donationStore" class="donation-impact" aria-labelledby="donation-impact-title">
+                    <span class="donation-impact-icon"><AppIcon name="heart" /></span>
+                    <div class="grid gap-3">
+                        <p class="section-label">Daar doen we het voor</p>
+                        <h2 id="donation-impact-title">Een klein gebaar.<br>Een groot verschil.</h2>
+                        <p>{{ event.foundation.description }} Met jouw bijdrage helpen we bijzondere momenten mogelijk te maken.</p>
+                        <div class="donation-impact-notes flex flex-wrap gap-x-5 gap-y-2">
+                            <span><AppIcon name="check" />Iedere bijdrage telt</span>
+                            <span><AppIcon name="users" />Samen voor Drenthe</span>
+                        </div>
+                    </div>
+                </section>
             </div>
-            <aside class="detail-stack" aria-label="Het goede doel en de tussenstand">
+            <aside class="donation-sidebar grid min-w-0 gap-5" aria-label="Het goede doel en de tussenstand">
                 <DonationCounter :fundraising="event.fundraising" :challenges="event.challenges" :endpoint="links.donationTotal" />
-                <section class="content-card prose-card">
-                    <FoundationLogo :foundation="event.foundation" :image="event.images.foundation" />
-                    <h2>Voor {{ event.foundation.name }}</h2>
+                <StudentRanking v-if="links.studentRanking" :endpoint="links.studentRanking" :students="page.studentRanking || []" />
+                <section class="content-card prose-card donation-foundation">
+                    <div class="donation-foundation-heading flex items-center gap-4">
+                        <FoundationLogo :foundation="event.foundation" :image="event.images.foundation" />
+                        <div class="grid min-w-0 gap-1">
+                            <p class="section-label">Samen voor het goede doel</p>
+                            <h2>Voor {{ event.foundation.name }}</h2>
+                        </div>
+                    </div>
                     <p>{{ event.foundation.description }}</p>
                     <ActionButton :href="links.about" variant="outline" arrow>Meer over het goede doel</ActionButton>
                 </section>

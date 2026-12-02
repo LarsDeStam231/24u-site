@@ -802,6 +802,400 @@
         font-size: 0.85em;
     }
 
+    .donation-page {
+        background: #f6f7f9;
+    }
+
+    .donation-page .page-container {
+        inline-size: min(100% - var(--event-gutter) * 2, 74rem);
+    }
+
+    .donation-page .donation-page-heading {
+        padding-block: clamp(2.25rem, 4vw, 3.5rem);
+    }
+
+    .donation-page .donation-page-heading::before {
+        background: linear-gradient(90deg, #080e15fa 15%, #080e15de 55%, #080e1570);
+    }
+
+    .donation-page .donation-page-heading .hero-backdrop {
+        object-position: center 56%;
+    }
+
+    .donation-page .donation-page-heading .eyebrow {
+        color: #ff8ba0;
+        font-size: 0.65rem;
+        font-weight: 700;
+        letter-spacing: 0.13em;
+    }
+
+    .donation-page .donation-page-heading h1 {
+        max-inline-size: 23ch;
+        margin-block: 0.8rem;
+        font-family: inherit;
+        font-size: clamp(2rem, 3.5vw, 3.25rem);
+        font-weight: 700;
+        letter-spacing: -0.045em;
+        line-height: 1.1;
+    }
+
+    .donation-page .donation-page-heading .page-container > p:last-child {
+        max-inline-size: 55ch;
+        color: #c6ccd6;
+        font-size: 0.95rem;
+        line-height: 1.65;
+    }
+
+    .donation-layout {
+        padding-block: clamp(1.25rem, 3vw, 2.5rem) 4rem;
+    }
+
+    .donation-page .content-card {
+        border: 1px solid #e4e8ee;
+        border-radius: 1.1rem;
+        box-shadow: 0 0.25rem 1.25rem #172a3e04;
+    }
+
+    .donation-page .donation-card {
+        padding: clamp(1.25rem, 3vw, 2rem);
+    }
+
+    .donation-page .donation-card .section-label {
+        font-size: 0.65rem;
+        letter-spacing: 0.1em;
+    }
+
+    .donation-page .donation-card h2 {
+        margin-block: 0.5rem 0;
+        font-size: clamp(1.35rem, 2vw, 1.75rem);
+        font-weight: 700;
+        letter-spacing: -0.04em;
+        line-height: 1.2;
+    }
+
+    .donation-page .donation-card .card-introduction {
+        margin-block: 0.8rem 1.5rem;
+        font-size: 0.85rem;
+        line-height: 1.7;
+    }
+
+    .donation-page .donation-section-title {
+        padding-block-end: 0.8rem;
+        font-size: 0.85rem;
+        font-weight: 700;
+    }
+
+    .donation-page .donation-presets {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.65rem;
+    }
+
+    .donation-page .donation-preset {
+        min-block-size: 3.25rem;
+        border-color: #dfe4eb;
+        border-radius: 0.7rem;
+        font-size: 1.05rem;
+        font-weight: 700;
+        transition: background-color 150ms, border-color 150ms, box-shadow 150ms;
+    }
+
+    .donation-page .donation-preset:hover {
+        border-color: #ff8ba0;
+        background: #fff8fa;
+    }
+
+    .donation-page .donation-preset[aria-pressed='true'] {
+        border-color: var(--event-red);
+        background: #fff1f4;
+        box-shadow: inset 0 0 0 1px var(--event-red);
+        color: var(--event-red-dark);
+    }
+
+    .donation-page .donation-form label {
+        font-size: 0.8rem;
+        font-weight: 600;
+    }
+
+    .donation-page .donation-form :is(input:not([type='checkbox']), select) {
+        min-inline-size: 0;
+        min-block-size: 3rem;
+    }
+
+    .donation-page .donation-note {
+        font-size: 0.72rem;
+        line-height: 1.65;
+    }
+
+    .donation-page .donation-recipient {
+        padding: 1rem;
+        border: 1px solid #e6eaf0;
+        border-radius: 0.8rem;
+        background: #f8fafc;
+    }
+
+    .donation-page .donation-optional {
+        padding: 0.2rem 0.45rem;
+        border: 1px solid #e4e8ee;
+        border-radius: 0.3rem;
+        background: white;
+        color: #687387;
+        font-size: 0.6rem;
+        font-weight: 500;
+        letter-spacing: 0.02em;
+    }
+
+    .donation-page .donation-anonymous {
+        color: #596476;
+        font-size: 0.75rem;
+        line-height: 1.5;
+    }
+
+    .donation-page .donation-anonymous input {
+        inline-size: 1rem;
+        block-size: 1rem;
+        flex: none;
+        accent-color: var(--event-red);
+    }
+
+    .donation-page .donation-checkout-total {
+        color: #667084;
+        font-size: 0.8rem;
+    }
+
+    .donation-page .donation-checkout-total strong {
+        color: var(--event-ink);
+        font-size: 1.75rem;
+        font-weight: 700;
+        letter-spacing: -0.05em;
+    }
+
+    .donation-page .donation-submit {
+        min-block-size: 3.25rem;
+        border-radius: 0.7rem;
+        box-shadow: 0 0.25rem 0.75rem #ff073520;
+        font-size: 0.9rem;
+    }
+
+    .donation-page .donation-checkout .donation-security {
+        justify-content: center;
+        margin: 0;
+        color: #687387;
+        font-size: 0.65rem;
+        line-height: 1.6;
+    }
+
+    .donation-page .donation-form > .donation-note {
+        padding-block-start: 0.85rem;
+        text-align: center;
+    }
+
+    .donation-page .donation-action {
+        gap: 1rem;
+        margin-block-start: 0;
+        font-size: 0.85rem;
+        line-height: 1.7;
+    }
+
+    .donation-page .donation-action .action-button {
+        min-block-size: 3.25rem;
+        border-radius: 0.7rem;
+        font-size: 0.9rem;
+    }
+
+    .donation-page .donation-card > .donation-security {
+        color: #687387;
+        font-size: 0.7rem;
+    }
+
+    .donation-impact {
+        display: flex;
+        align-items: start;
+        gap: 1.25rem;
+        padding: clamp(1.25rem, 3vw, 2rem);
+        border: 1px solid #f0e0e5;
+        border-radius: 1.1rem;
+        background: linear-gradient(125deg, #fff0f3, #fff8f9);
+    }
+
+    .donation-impact-icon {
+        display: grid;
+        place-items: center;
+        inline-size: 2.75rem;
+        block-size: 2.75rem;
+        flex: none;
+        border: 1px solid #f9dbe2;
+        border-radius: 0.9rem;
+        background: #fff9fb;
+        color: var(--event-red);
+    }
+
+    .donation-impact h2 {
+        font-size: clamp(1.3rem, 2vw, 1.65rem);
+        font-weight: 700;
+        letter-spacing: -0.04em;
+        line-height: 1.2;
+    }
+
+    .donation-impact p:not(.section-label) {
+        color: #6e5962;
+        font-size: 0.82rem;
+        line-height: 1.7;
+    }
+
+    .donation-impact-notes {
+        padding-block-start: 0.4rem;
+        color: #7c4858;
+        font-size: 0.68rem;
+        font-weight: 600;
+    }
+
+    .donation-impact-notes > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+    }
+
+    .donation-page .donation-counter {
+        padding: 1.5rem;
+        border: 1px solid #202b3a;
+        border-radius: 1.1rem;
+        background: linear-gradient(125deg, #111925, #1d2330);
+        box-shadow: 0 0.4rem 1.2rem #0b152a10;
+    }
+
+    .donation-page .counter-heading h2 {
+        color: #ccd3df;
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.1em;
+    }
+
+    .donation-page .counter-heading h2::before {
+        content: '';
+        display: inline-block;
+        inline-size: 0.4rem;
+        block-size: 0.4rem;
+        margin-inline-end: 0.5rem;
+        border-radius: 50%;
+        background: #ff5375;
+        vertical-align: middle;
+    }
+
+    .donation-page .counter-amounts {
+        align-items: end;
+        margin-block: 1rem 1.1rem;
+    }
+
+    .donation-page .counter-total {
+        font-family: inherit;
+        font-size: clamp(2.5rem, 4vw, 3.25rem);
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.055em;
+    }
+
+    .donation-page .counter-amounts > span {
+        padding-block-end: 0.35rem;
+        color: #b7c0d0;
+        font-size: 0.7rem;
+    }
+
+    .donation-page .progress-track {
+        block-size: 0.4rem;
+        background: #ffffff18;
+    }
+
+    .donation-page .counter-percentage {
+        margin-block-start: 0.5rem;
+        color: #a6b2c6;
+        font-size: 0.65rem;
+    }
+
+    .donation-page .next-challenge {
+        gap: 0.6rem;
+        padding-block-start: 1rem;
+        border-block-start: 1px solid #ffffff12;
+        margin-block-start: 1rem;
+        color: #d5dce8;
+        font-size: 0.75rem;
+        line-height: 1.6;
+    }
+
+    .donation-page .student-ranking {
+        padding: 1.35rem;
+    }
+
+    .donation-page .student-ranking h2 {
+        margin-block: 0.4rem 0;
+        font-size: 1.15rem;
+        font-weight: 700;
+        letter-spacing: -0.035em;
+        line-height: 1.25;
+    }
+
+    .donation-page .student-ranking .section-label {
+        font-size: 0.6rem;
+        letter-spacing: 0.1em;
+    }
+
+    .donation-page .student-ranking-refresh {
+        padding: 0.5rem 0.65rem;
+        border-color: #e2e7ed;
+        border-radius: 0.5rem;
+        color: #596476;
+        font-size: 0.65rem;
+        font-weight: 600;
+    }
+
+    .donation-page .donation-foundation {
+        gap: 0.9rem;
+        padding: 1.35rem;
+    }
+
+    .donation-page .donation-foundation .foundation-logo {
+        display: grid;
+        place-items: center;
+        inline-size: 6rem;
+        min-block-size: 4rem;
+        flex: none;
+        padding: 0.4rem;
+        border: 1px solid #edf0f4;
+        border-radius: 0.65rem;
+        background: white;
+    }
+
+    .donation-page .donation-foundation .section-label {
+        color: #7a8597;
+        font-size: 0.55rem;
+        letter-spacing: 0.07em;
+    }
+
+    .donation-page .donation-foundation h2 {
+        font-size: 0.95rem;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        line-height: 1.35;
+    }
+
+    .donation-page .donation-foundation > p {
+        font-size: 0.8rem;
+        line-height: 1.65;
+    }
+
+    .donation-page .donation-foundation .action-button {
+        gap: 0.75rem;
+        padding: 0.2rem 0;
+        border: 0;
+        background: transparent;
+        font-size: 0.72rem;
+        font-weight: 600;
+    }
+
+    .donation-page .donation-foundation .action-button:hover {
+        text-decoration: underline;
+        text-underline-offset: 0.25em;
+    }
+
     .challenge-list {
         display: grid;
         gap: 0.35rem;
@@ -1997,7 +2391,7 @@
             display: flex;
             align-self: stretch;
             align-items: stretch;
-            gap: clamp(0.75rem, 1.7vw, 2rem);
+            gap: clamp(0.5rem, 0.8vw, 1.25rem);
             font-size: 0.85em;
         }
 
@@ -2304,5 +2698,58 @@
         color: #435269;
         font-size: 0.75rem;
         font-weight: 600;
+    }
+
+    .student-themed {
+        --student-accent: #be123c;
+        --student-tint: #fff1f2;
+    }
+
+    .student-card {
+        border-block-start: 4px solid var(--student-accent);
+    }
+
+    .student-avatar, .student-story {
+        background: var(--student-tint);
+    }
+
+    .student-avatar, .student-story-label {
+        color: var(--student-accent);
+    }
+
+    .student-progress-track > span {
+        background: var(--student-accent);
+        transition: width 300ms;
+    }
+
+    .student-themed .action-button--primary {
+        background: var(--student-accent);
+    }
+
+    .student-themed .action-button--primary:hover {
+        filter: brightness(0.9);
+    }
+
+    .student-themed .action-button--outline {
+        border-color: var(--student-accent);
+        color: var(--student-accent);
+    }
+
+    .student-themed .action-button--outline:hover {
+        background: var(--student-tint);
+    }
+
+    .student-themed .donation-preset[aria-pressed='true'] {
+        border-color: var(--student-accent);
+        background: var(--student-accent);
+        color: white;
+    }
+
+    .student-themed .donation-counter:not(.donation-counter--goal-reached) .progress-track > span {
+        background: var(--student-accent);
+    }
+
+    .student-themed .donation-counter:not(.donation-counter--goal-reached) .counter-percentage > span {
+        color: var(--student-tint);
     }
 }

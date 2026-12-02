@@ -3,6 +3,8 @@
 use App\Http\Controllers\AboutController;
 use App\Http\Controllers\AccountContentController;
 use App\Http\Controllers\AccountDonationController;
+use App\Http\Controllers\AccountStudentPageController;
+use App\Http\Controllers\AccountStudentRankingController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\ChallengeController;
 use App\Http\Controllers\DonationController;
@@ -20,7 +22,10 @@ use App\Http\Controllers\QrPairingController;
 use App\Http\Controllers\QrSessionController;
 use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\SponsorController;
+use App\Http\Controllers\StudentDirectoryController;
 use App\Http\Controllers\StudentDonationController;
+use App\Http\Controllers\StudentParticipantsController;
+use App\Http\Controllers\StudentRankingController;
 use App\Http\Middleware\EnsureApprovedAccount;
 use App\Http\Middleware\ProtectQrResponses;
 use Illuminate\Support\Facades\Route;
@@ -28,8 +33,11 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/livestream', [LivestreamController::class, 'index'])->name('livestream.index');
 Route::get('/doneren', [DonationController::class, 'index'])->name('donations.index');
+Route::get('/deelnemers', [StudentParticipantsController::class, 'index'])->name('participants.index');
 Route::post('/doneren', [DonationController::class, 'store'])->middleware('throttle:10,1')->name('donations.store');
 Route::get('/donations/total', [DonationController::class, 'total'])->name('donations.total');
+Route::get('/donations/students', [StudentDirectoryController::class, 'index'])->name('students.directory');
+Route::get('/donations/students/top', [StudentRankingController::class, 'index'])->name('students.ranking');
 Route::get('/challenges', [ChallengeController::class, 'index'])->name('challenges.index');
 Route::get('/programma', [ProgramController::class, 'index'])->name('program.index');
 Route::get('/sponsoren', [SponsorController::class, 'index'])->name('sponsors.index');
@@ -67,11 +75,17 @@ Route::middleware(ProtectQrResponses::class)->group(function (): void {
     Route::get('/doneren/bedankt/{donation}', [DonationController::class, 'show'])->middleware('signed:relative')->name('donations.return');
     Route::get('/studenten/doneren/{student:donation_token}', [StudentDonationController::class, 'show'])
         ->where('student', '[A-Za-z0-9]{64}')->name('students.donation');
+    Route::get('/studenten/{student}', [StudentDonationController::class, 'show'])
+        ->whereNumber('student')->name('students.show');
+    Route::get('/studenten/{student}/totaal', [StudentDonationController::class, 'total'])
+        ->whereNumber('student')->name('students.donations.total');
 
     Route::middleware(['auth', EnsureApprovedAccount::class])->group(function (): void {
         Route::get('/account', [QrAccountController::class, 'index'])->name('account.index');
+        Route::patch('/account/pagina', [AccountStudentPageController::class, 'update'])->name('account.student-page.update');
         Route::get('/account/donations/total', [QrAccountController::class, 'donationTotal'])->name('account.donations.total');
         Route::get('/account/donaties', [AccountDonationController::class, 'index'])->name('account.donations.index');
+        Route::get('/account/studenten/ranglijst', [AccountStudentRankingController::class, 'index'])->name('account.students.ranking');
         Route::get('/account/content', [AccountContentController::class, 'index'])->name('account.content.index');
         Route::post('/account/content/program', [AccountContentController::class, 'storeProgramItem'])->name('account.content.program.store');
         Route::patch('/account/content/program/{programItem}', [AccountContentController::class, 'updateProgramItem'])->name('account.content.program.update');
