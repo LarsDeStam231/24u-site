@@ -39,6 +39,8 @@ class RegistrationSchemaTest extends TestCase
             'discord_verified_at',
             'page_theme',
             'bio',
+            'page_color',
+            'fundraising_goal_cents',
         ], Schema::getColumnListing('users'));
     }
 

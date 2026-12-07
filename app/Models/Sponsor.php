@@ -15,7 +15,7 @@ class Sponsor extends Model
     protected $table = 'sponsor';
 
     /** @var list<string> */
-    protected $fillable = ['company_name', 'sponsorship_type', 'company_type', 'logo_path'];
+    protected $fillable = ['company_name', 'sponsorship_type', 'company_type', 'logo_path', 'website_url'];
 
     public function logoUrl(): ?string
     {

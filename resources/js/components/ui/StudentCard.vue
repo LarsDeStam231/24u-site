@@ -11,17 +11,18 @@ const props = defineProps({
     showLink: { type: Boolean, default: true },
 });
 
-const themeStyle = computed(() => studentThemeStyle(props.student.theme, props.themes));
+const themeStyle = computed(() => studentThemeStyle(props.student.theme, props.themes, props.student.customColor));
 const initials = computed(() => (props.student.name || 'Student').trim().split(/\s+/).slice(0, 2)
     .map(part => Array.from(part)[0]).join('').toLocaleUpperCase('nl-NL'));
 const raisedCents = computed(() => props.student.raisedCents || 0);
-const progress = computed(() => Math.min(100, Math.max(0, raisedCents.value / Math.max(1, props.goalCents) * 100)));
+const personalGoalCents = computed(() => props.student.goalCents ?? props.goalCents);
+const progress = computed(() => Math.min(100, Math.max(0, raisedCents.value / Math.max(1, personalGoalCents.value) * 100)));
 </script>
 
 <template>
-    <article class="student-card student-themed grid min-w-0 content-start gap-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm" :style="themeStyle">
+    <article class="student-card student-themed grid min-w-0 content-start gap-5 rounded-2xl bg-white p-5 shadow-sm" :style="themeStyle">
         <header class="flex items-center gap-3">
-            <span class="student-avatar flex size-12 shrink-0 items-center justify-center rounded-full text-sm font-bold" aria-hidden="true">{{ initials }}</span>
+            <span class="student-avatar flex size-14 shrink-0 items-center justify-center rounded-2xl text-lg font-bold" aria-hidden="true">{{ initials }}</span>
             <div class="grid min-w-0 gap-1">
                 <p class="text-xs font-semibold tracking-wide text-slate-500 uppercase">Student in actie</p>
                 <h3 class="text-lg font-bold text-slate-950">{{ student.name || 'Jouw naam' }}</h3>
@@ -31,9 +32,9 @@ const progress = computed(() => Math.min(100, Math.max(0, raisedCents.value / Ma
         <div class="grid gap-2">
             <p class="flex flex-wrap items-baseline justify-between gap-2 text-sm text-slate-500">
                 <strong class="text-lg font-bold text-slate-950">{{ formatMoney(raisedCents) }}</strong>
-                <span>van {{ formatMoney(goalCents) }}</span>
+                <span>van {{ formatMoney(personalGoalCents) }}</span>
             </p>
-            <div class="student-progress-track h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" :aria-label="`Donatiedoel van ${student.name || 'de student'}`" :aria-valuenow="Number(progress.toFixed(2))" aria-valuemin="0" aria-valuemax="100" :aria-valuetext="`${formatMoney(raisedCents)} van ${formatMoney(goalCents)}`">
+            <div class="student-progress-track h-2.5 overflow-hidden rounded-full" role="progressbar" :aria-label="`Donatiedoel van ${student.name || 'de student'}`" :aria-valuenow="Number(progress.toFixed(2))" aria-valuemin="0" aria-valuemax="100" :aria-valuetext="`${formatMoney(raisedCents)} van ${formatMoney(personalGoalCents)}`">
                 <span class="block h-full rounded-full" :style="{ width: `${progress}%` }"></span>
             </div>
         </div>

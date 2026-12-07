@@ -64,12 +64,18 @@ class User extends Authenticatable implements HasPasskeys
             'discord_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_present' => 'boolean',
+            'fundraising_goal_cents' => 'integer',
         ];
     }
 
     public function isApproved(): bool
     {
         return $this->registration_status === 'approved';
+    }
+
+    public function fundraisingGoalCents(): int
+    {
+        return $this->fundraising_goal_cents ?? (int) config('event.event.studentFundraising.goalCents');
     }
 
     /** @param Builder<User> $query */

@@ -66,12 +66,12 @@ class EventPageData
             $sponsors = Sponsor::query()
                 ->orderBy('company_name')
                 ->orderBy('id')
-                ->get(['company_name', 'sponsorship_type', 'logo_path'])
+                ->get(['company_name', 'sponsorship_type', 'logo_path', 'website_url'])
                 ->groupBy('sponsorship_type');
 
             foreach ($event['sponsorTiers'] as $index => $tier) {
                 $event['sponsorTiers'][$index]['sponsors'] = $sponsors->get($tier['id'], collect())
-                    ->map(fn (Sponsor $sponsor): array => ['name' => $sponsor->company_name, 'url' => null, 'logo' => $sponsor->logoUrl()])
+                    ->map(fn (Sponsor $sponsor): array => ['name' => $sponsor->company_name, 'url' => $sponsor->website_url, 'logo' => $sponsor->logoUrl()])
                     ->values()
                     ->all();
             }
