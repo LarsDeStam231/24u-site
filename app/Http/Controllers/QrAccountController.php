@@ -34,16 +34,17 @@ class QrAccountController extends Controller
 
         return $pages->render('account', 'Mijn account', [
             'account' => ['name' => $user->name, 'email' => $user->email, 'role' => $user->role,
-                'isPresent' => $user->is_present, 'studentNumber' => $user->student_number,
-                'discordCode' => $credentials->ensureDiscordCode($user), 'discordLinked' => $user->discord_user_id !== null],
+            'isPresent' => $user->is_present, 'studentNumber' => $user->student_number,
+            'discordCode' => $credentials->ensureDiscordCode($user), 
+            'discordLinked' => $user->discord_user_id !== null],
             'codes' => $codes,
             'shareableCodes' => $shareableCodes,
             'flyer' => $flyer,
             'studentPage' => $user->role === 'student' ? $studentPages->profile($user) : null,
             'studentPageThemes' => config('event.event.studentPageThemes'),
             'personalFundraising' => $user->role === 'student' ? [
-                'goalCents' => config('event.event.studentFundraising.goalCents'),
-                'raisedCents' => $total->raisedCentsForStudent($user),
+            'goalCents' => config('event.event.studentFundraising.goalCents'),
+            'raisedCents' => $total->raisedCentsForStudent($user),
             ] : null,
             'history' => DB::table('attendance_logs')->where('user_id', $user->id)->orderByDesc('id')
                 ->limit(50)->get(['action', 'created_at'])->all(),
