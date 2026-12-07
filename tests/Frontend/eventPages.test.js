@@ -68,6 +68,7 @@ const CountdownTimer = await loadComponent('components/home/CountdownTimer.vue')
 const ContentManagement = await loadComponent('components/ContentManagement.vue');
 const QrCards = await loadComponent('components/ui/QrCards.vue');
 const AccountDashboard = await loadComponent('components/account/AccountDashboard.vue');
+const AccountRegistrations = await loadComponent('components/account/AccountRegistrations.vue');
 const AccountQrCodes = await loadComponent('components/account/AccountQrCodes.vue');
 const SectionTabs = await loadComponent('components/ui/SectionTabs.vue');
 const PersonalFlyer = await loadComponent('components/account/PersonalFlyer.vue');
@@ -967,6 +968,149 @@ test('account navigation loads registration management once and preserves edited
     await clickButton(root, 'Goedkeuren en uitnodigen');
     assert.deepEqual(saved, [{ url: '/account/aanvragen/1', payload: { role: 'student', status: 'approved' } }]);
     assert.match(text(root), /Goedgekeurd\./);
+});
+
+function registrationPage(overrides = {}) {
+    return {
+        data: [{
+            id: 7, name: 'Lisa Jansen', email: 'lisa@example.com', studentNumber: 'P0012345',
+            role: 'student', registration_status: 'approved',
+            approveUrl: '/account/aanvragen/7', inviteUrl: '/account/aanvragen/7/uitnodigen',
+        }],
+        total: 1, current_page: 1, prev_page_url: null, next_page_url: null,
+        ...overrides,
+    };
+}
+
+function registrationManager(t, respond = () => registrationPage()) {
+    browser(t, () => response(0));
+    const originalGet = axios.get;
+    const requests = [];
+    axios.get = async (url, config) => {
+        requests.push({ url, params: config.params });
+        return { data: structuredClone(await respond(url, config.params)) };
+    };
+    after(t, () => { axios.get = originalGet; });
+    const { root } = mount(t, AccountRegistrations, { endpoints: accountData().endpoints });
+
+    return { root, requests };
+}
+
+test('admin registration search submits names and student numbers to the server and clears old invitation selections', async (t) => {
+    const { root, requests } = registrationManager(t);
+    await flushUpdates();
+    assert.match(text(root), /Studentnummer: P0012345/);
+    field(root, 'Selecteren voor uitnodiging').props['onUpdate:modelValue']([7]);
+    await nextTick();
+    assert.match(text(root), /Geselecteerde studenten uitnodigen \(1\)/);
+    field(root, 'Zoek op naam of studentnummer').props['onUpdate:modelValue']('  Lisa  ');
+    await nextTick();
+    await submit(root);
+
+    assert.deepEqual(requests[1], { url: '/account/aanvragen', params: { search: 'Lisa' } });
+    assert.equal(field(root, 'Zoek op naam of studentnummer').value, 'Lisa');
+    assert.match(text(root), /1 registratie gevonden voor ‘Lisa’/);
+    assert.match(text(root), /Geselecteerde studenten uitnodigen \(0\)/);
+
+    field(root, 'Zoek op naam of studentnummer').props['onUpdate:modelValue']('P0012345');
+    await nextTick();
+    await submit(root);
+
+    assert.deepEqual(requests[2], { url: '/account/aanvragen', params: { search: 'P0012345' } });
+    assert.match(text(root), /gevonden voor ‘P0012345’/);
+});
+
+test('registration pagination keeps the search without duplicate parameters and approval reloads the same filter', async (t) => {
+    const nextUrl = '/account/aanvragen?search=Lisa&page=2';
+    const { root, requests } = registrationManager(t, (url, params) => {
+        if (url === nextUrl) {
+            return registrationPage({
+                current_page: 2, total: 26, prev_page_url: '/account/aanvragen?search=Lisa&page=1',
+                data: [{ ...registrationPage().data[0], id: 8, approveUrl: '/account/aanvragen/8' }],
+            });
+        }
+        return registrationPage(params.search ? { total: 26, next_page_url: nextUrl } : {});
+    });
+    const originalPatch = axios.patch;
+    const approvals = [];
+    axios.patch = async (url, payload) => {
+        approvals.push({ url, payload });
+        return { data: { message: 'Goedgekeurd.' } };
+    };
+    after(t, () => { axios.patch = originalPatch; });
+    await flushUpdates();
+    field(root, 'Zoek op naam of studentnummer').props['onUpdate:modelValue']('Lisa');
+    await nextTick();
+    await submit(root);
+    await clickButton(root, 'Volgende');
+
+    assert.deepEqual(requests[2], { url: nextUrl, params: {} });
+    assert.equal(field(root, 'Zoek op naam of studentnummer').value, 'Lisa');
+    await clickButton(root, 'Goedkeuren en uitnodigen');
+
+    assert.deepEqual(approvals, [{ url: '/account/aanvragen/8', payload: { role: 'student', status: 'approved' } }]);
+    assert.deepEqual(requests[3], { url: '/account/aanvragen', params: { search: 'Lisa' } });
+    assert.equal(field(root, 'Zoek op naam of studentnummer').value, 'Lisa');
+    assert.match(text(root), /Goedgekeurd\./);
+});
+
+test('clearing a registration search with no results returns to the first unfiltered page', async (t) => {
+    const { root, requests } = registrationManager(t, (url, params) => registrationPage(
+        params.search ? { data: [], total: 0 } : {},
+    ));
+    await flushUpdates();
+    field(root, 'Zoek op naam of studentnummer').props['onUpdate:modelValue']('Onbekend');
+    await nextTick();
+    await submit(root);
+
+    assert.match(text(root), /geen registraties gevonden voor ‘Onbekend’/);
+    await clickButton(root, 'Wis zoeken');
+
+    assert.deepEqual(requests.at(-1), { url: '/account/aanvragen', params: {} });
+    assert.equal(field(root, 'Zoek op naam of studentnummer').value, '');
+    assert.match(text(root), /Lisa Jansen/);
+    assert.doesNotMatch(text(root), /gevonden voor|Wis zoeken/);
+});
+
+test('a failed registration search preserves the draft and previous results and can be retried', async (t) => {
+    let offline = true;
+    const { root } = registrationManager(t, (url, params) => {
+        if (params.search && offline) throw new Error('Offline');
+        return registrationPage(params.search ? { data: [], total: 0 } : {});
+    });
+    await flushUpdates();
+    field(root, 'Zoek op naam of studentnummer').props['onUpdate:modelValue']('Niet kwijt');
+    await nextTick();
+    await submit(root);
+
+    assert.equal(field(root, 'Zoek op naam of studentnummer').value, 'Niet kwijt');
+    assert.match(text(root), /De aanvraag kon niet worden verwerkt/);
+    assert.match(text(root), /Lisa Jansen/);
+    offline = false;
+    await submit(root);
+
+    assert.match(text(root), /0 registraties gevonden voor ‘Niet kwijt’/);
+    assert.doesNotMatch(text(root), /De aanvraag kon niet worden verwerkt/);
+});
+
+test('registration searches cannot overlap while a result is loading', async (t) => {
+    let finish;
+    const { root, requests } = registrationManager(t, (url, params) => params.search
+        ? new Promise(resolve => { finish = resolve; }) : registrationPage());
+    await flushUpdates();
+    field(root, 'Zoek op naam of studentnummer').props['onUpdate:modelValue']('Lisa');
+    await nextTick();
+    const pending = submit(root);
+    await nextTick();
+    await submit(root);
+
+    assert.equal(requests.length, 2);
+    assert.equal(field(root, 'Zoek op naam of studentnummer').props.disabled, true);
+    finish(registrationPage());
+    await pending;
+
+    assert.equal(field(root, 'Zoek op naam of studentnummer').props.disabled, false);
+    assert.match(text(root), /1 registratie gevonden voor ‘Lisa’/);
 });
 
 test('the donations tab is admin-only and lists donations with totals and a status filter', async (t) => {
