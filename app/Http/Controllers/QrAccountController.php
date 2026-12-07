@@ -43,8 +43,8 @@ class QrAccountController extends Controller
             'studentPage' => $user->role === 'student' ? $studentPages->profile($user) : null,
             'studentPageThemes' => config('event.event.studentPageThemes'),
             'personalFundraising' => $user->role === 'student' ? [
-            'goalCents' => config('event.event.studentFundraising.goalCents'),
-            'raisedCents' => $total->raisedCentsForStudent($user),
+                'goalCents' => $user->fundraisingGoalCents(),
+                'raisedCents' => $total->raisedCentsForStudent($user),
             ] : null,
             'history' => DB::table('attendance_logs')->where('user_id', $user->id)->orderByDesc('id')
                 ->limit(50)->get(['action', 'created_at'])->all(),

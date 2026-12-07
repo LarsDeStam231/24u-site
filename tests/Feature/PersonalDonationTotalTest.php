@@ -109,4 +109,31 @@ class PersonalDonationTotalTest extends TestCase
         $this->actingAs($organization)->get(route('account.index'))->assertOk()
             ->assertViewHas('pageData.qr.personalFundraising', fn (?array $fundraising): bool => $fundraising === null);
     }
+
+    /** @return array<string, array{int}> */
+    public static function personalGoals(): array
+    {
+        return ['minimum' => [1], 'below default' => [25000], 'above default with cents' => [75025], 'maximum' => [4294967295]];
+    }
+
+    #[DataProvider('personalGoals')]
+    public function test_a_saved_goal_is_used_everywhere_without_changing_donations_or_the_general_goal(int $goalCents): void
+    {
+        $student = User::factory()->approved()->create(['role' => 'student']);
+        Donation::factory()->completed()->for($student, 'student')->create(['amount' => '300.00']);
+        Donation::factory()->for($student, 'student')->create(['amount' => '100.00']);
+
+        $this->actingAs($student)->patchJson(route('account.student-page.update'), [
+            'theme' => 'rose', 'bio' => '', 'goalCents' => $goalCents, 'raisedCents' => 999999,
+        ])->assertOk()->assertJsonPath('studentPage.goalCents', $goalCents);
+
+        $this->assertDatabaseHas('users', ['id' => $student->id, 'fundraising_goal_cents' => $goalCents]);
+        $this->get(route('account.index'))->assertOk()
+            ->assertViewHas('pageData.qr.personalFundraising', ['goalCents' => $goalCents, 'raisedCents' => 30000]);
+        $this->get(route('students.show', $student))->assertOk()
+            ->assertViewHas('pageData.qr.personalFundraising', ['goalCents' => $goalCents, 'raisedCents' => 30000]);
+        $this->getJson(route('students.directory'))->assertOk()->assertJsonPath('students.0.goalCents', $goalCents);
+        $this->getJson(route('donations.total'))->assertOk()->assertExactJson(['raisedCents' => 30000]);
+        $this->get(route('home'))->assertOk()->assertViewHas('pageData.event.fundraising.goalCents', 1000000);
+    }
 }

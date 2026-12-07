@@ -22,7 +22,7 @@ class StudentDonationController extends Controller
             'studentId' => $student->id,
             'studentPage' => $studentPages->profile($student),
             'personalFundraising' => [
-                'goalCents' => config('event.event.studentFundraising.goalCents'),
+                'goalCents' => $student->fundraisingGoalCents(),
                 'raisedCents' => $total->raisedCentsForStudent($student),
             ],
             'personalDonationTotalUrl' => route('students.donations.total', $student),

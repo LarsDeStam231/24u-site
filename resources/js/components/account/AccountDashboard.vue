@@ -15,6 +15,12 @@ import AccountStudentPage from './AccountStudentPage.vue';
 
 const props = defineProps({ qr: { type: Object, required: true } });
 const studentPage = ref(props.qr.studentPage || null);
+const raisedCents = ref(props.qr.personalFundraising?.raisedCents ?? 0);
+const personalFundraising = computed(() => props.qr.personalFundraising ? {
+    ...props.qr.personalFundraising,
+    goalCents: studentPage.value?.goalCents ?? props.qr.personalFundraising.goalCents,
+    raisedCents: raisedCents.value,
+} : null);
 const canEditStudentPage = computed(() => props.qr.account.role === 'student' && studentPage.value !== null);
 const activeSection = ref('general');
 const visitedSections = ref(['general']);
@@ -92,7 +98,7 @@ async function logout() {
                     </div>
                 </section>
                 <section v-if="qr.personalFundraising" class="grid min-w-0 content-start gap-4" aria-label="Persoonlijke donatieteller">
-                    <DonationCounter :fundraising="qr.personalFundraising" :challenges="[]" :endpoint="qr.endpoints.personalDonationTotal" title="Persoonlijke donatieteller" :show-next-challenge="false" show-goal-status />
+                    <DonationCounter :fundraising="personalFundraising" :challenges="[]" :endpoint="qr.endpoints.personalDonationTotal" title="Persoonlijke donatieteller" :show-next-challenge="false" show-goal-status @raised-cents-updated="raisedCents = $event" />
                     <p class="account-muted">Alleen bevestigde, aan jou gekoppelde donaties tellen mee. Donaties via de stichting worden nog niet automatisch verwerkt.</p>
                     <ActionButton v-if="studentPage?.url || qr.flyer" :href="studentPage?.url || qr.flyer.donationCode.url" variant="outline" class="justify-self-start">Bekijk mijn donatiepagina</ActionButton>
                 </section>
@@ -118,7 +124,7 @@ async function logout() {
         </section>
 
         <section v-if="canEditStudentPage" id="account-panel-student-page" role="tabpanel" aria-labelledby="account-tab-student-page" :hidden="activeSection !== 'student-page'">
-            <AccountStudentPage v-if="visitedSections.includes('student-page')" :student-page="studentPage" :themes="qr.studentPageThemes" :fundraising="qr.personalFundraising" :endpoint="qr.endpoints.studentPageUpdate" @saved="studentPage = $event" />
+            <AccountStudentPage v-if="visitedSections.includes('student-page')" :student-page="studentPage" :themes="qr.studentPageThemes" :fundraising="personalFundraising" :endpoint="qr.endpoints.studentPageUpdate" @saved="studentPage = $event" />
         </section>
         <section v-if="qr.canManage" id="account-panel-registrations" role="tabpanel" aria-labelledby="account-tab-registrations" :hidden="activeSection !== 'registrations'">
             <AccountRegistrations v-if="visitedSections.includes('registrations')" :endpoints="qr.endpoints" />

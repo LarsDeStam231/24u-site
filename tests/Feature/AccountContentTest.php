@@ -196,18 +196,86 @@ class AccountContentTest extends TestCase
 
         $response = $this->actingAs($organization)->postJson(route('account.content.sponsors.store'), [
             'companyName' => 'Sponsor A', 'sponsorshipType' => 'gold', 'companyType' => '',
-        ])->assertCreated();
+            'websiteUrl' => 'https://sponsor.example/actie',
+        ])->assertCreated()->assertJsonPath('sponsor.websiteUrl', 'https://sponsor.example/actie');
         $id = $response->json('sponsor.id');
-        $this->assertDatabaseHas('sponsor', ['id' => $id, 'company_name' => 'Sponsor A', 'company_type' => '']);
+        $this->assertDatabaseHas('sponsor', [
+            'id' => $id, 'company_name' => 'Sponsor A', 'company_type' => '', 'website_url' => 'https://sponsor.example/actie',
+        ]);
+        $this->getJson(route('account.content.index'))->assertOk()->assertJsonPath('sponsors.0.websiteUrl', 'https://sponsor.example/actie');
 
         $this->patchJson(route('account.content.sponsors.update', $id), [
             'companyName' => 'Sponsor A', 'sponsorshipType' => 'silver', 'companyType' => 'Horeca',
-        ])->assertOk();
-        $this->assertDatabaseHas('sponsor', ['id' => $id, 'sponsorship_type' => 'silver', 'company_type' => 'Horeca']);
-        $this->get('/sponsoren')->assertOk()->assertViewHas('pageData.event.sponsorTiers.1.sponsors.0.name', 'Sponsor A');
+            'websiteUrl' => 'http://sponsor.example/nieuw',
+        ])->assertOk()->assertJsonPath('sponsor.websiteUrl', 'http://sponsor.example/nieuw');
+        $this->assertDatabaseHas('sponsor', [
+            'id' => $id, 'sponsorship_type' => 'silver', 'company_type' => 'Horeca', 'website_url' => 'http://sponsor.example/nieuw',
+        ]);
+        $this->get('/sponsoren')->assertOk()->assertViewHas('pageData.event.sponsorTiers.1.sponsors.0.name', 'Sponsor A')
+            ->assertViewHas('pageData.event.sponsorTiers.1.sponsors.0.url', 'http://sponsor.example/nieuw');
+        $this->get(route('home'))->assertOk()->assertViewHas('pageData.event.sponsorTiers.1.sponsors.0.url', 'http://sponsor.example/nieuw');
 
         $this->deleteJson(route('account.content.sponsors.destroy', $id))->assertOk();
         $this->assertDatabaseMissing('sponsor', ['id' => $id]);
+    }
+
+    public function test_a_sponsor_website_can_be_cleared_without_removing_the_sponsor(): void
+    {
+        $organization = User::factory()->approved()->create(['role' => 'organisatie']);
+        $sponsor = Sponsor::factory()->create(['website_url' => 'https://sponsor.example']);
+
+        $this->actingAs($organization)->patchJson(route('account.content.sponsors.update', $sponsor), [
+            'companyName' => $sponsor->company_name, 'sponsorshipType' => 'gold', 'websiteUrl' => '',
+        ])->assertOk()->assertJsonPath('sponsor.websiteUrl', null);
+
+        $this->assertDatabaseHas('sponsor', ['id' => $sponsor->id, 'website_url' => null]);
+        $this->get(route('sponsors.index'))->assertOk()->assertViewHas('pageData.event.sponsorTiers.0.sponsors.0.url', null);
+    }
+
+    public function test_an_omitted_website_does_not_clear_an_existing_sponsor_link(): void
+    {
+        $organization = User::factory()->approved()->create(['role' => 'organisatie']);
+        $sponsor = Sponsor::factory()->create(['website_url' => 'https://sponsor.example']);
+
+        $this->actingAs($organization)->patchJson(route('account.content.sponsors.update', $sponsor), [
+            'companyName' => $sponsor->company_name, 'sponsorshipType' => 'silver',
+        ])->assertOk()->assertJsonPath('sponsor.websiteUrl', 'https://sponsor.example');
+
+        $this->assertDatabaseHas('sponsor', ['id' => $sponsor->id, 'website_url' => 'https://sponsor.example']);
+    }
+
+    /** @return array<string, array{mixed}> */
+    public static function invalidSponsorWebsites(): array
+    {
+        return [
+            'JavaScript' => ['javascript:alert(1)'],
+            'data URL' => ['data:text/html,test'],
+            'FTP' => ['ftp://sponsor.example'],
+            'protocol relative' => ['//sponsor.example'],
+            'missing protocol' => ['sponsor.example'],
+            'array' => [['https://sponsor.example']],
+            'too long' => ['https://sponsor.example/'.str_repeat('a', 2048)],
+        ];
+    }
+
+    #[DataProvider('invalidSponsorWebsites')]
+    public function test_invalid_sponsor_websites_return_422_without_creating_or_changing_a_sponsor(mixed $website): void
+    {
+        $organization = User::factory()->approved()->create(['role' => 'organisatie']);
+        $sponsor = Sponsor::factory()->create(['website_url' => 'https://sponsor.example']);
+        $payload = ['companyName' => 'Nieuwe sponsor', 'sponsorshipType' => 'silver', 'websiteUrl' => $website];
+        $message = 'Vul een geldige website in die begint met https:// of http:// (maximaal 2.048 tekens).';
+
+        $this->actingAs($organization)->postJson(route('account.content.sponsors.store'), $payload)
+            ->assertUnprocessable()->assertJsonValidationErrors(['websiteUrl' => $message]);
+        $this->patchJson(route('account.content.sponsors.update', $sponsor), $payload)
+            ->assertUnprocessable()->assertJsonValidationErrors(['websiteUrl' => $message]);
+
+        $this->assertDatabaseCount('sponsor', 1);
+        $this->assertDatabaseHas('sponsor', [
+            'id' => $sponsor->id, 'company_name' => $sponsor->company_name, 'sponsorship_type' => 'gold',
+            'website_url' => 'https://sponsor.example',
+        ]);
     }
 
     public function test_organization_can_upload_replace_and_remove_a_sponsor_logo(): void

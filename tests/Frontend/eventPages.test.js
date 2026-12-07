@@ -27,11 +27,13 @@ async function compileComponent(filename) {
     if (modules.has(filename.href)) return modules.get(filename.href);
 
     const { descriptor } = parse(await readFile(filename, 'utf8'));
+    // The test renderer supports VNodes, not the raw HTML used by static hoisting.
+    const templateOptions = { compilerOptions: { hoistStatic: false } };
     let code;
     if (descriptor.script || descriptor.scriptSetup) {
-        code = compileScript(descriptor, { id: filename.pathname, inlineTemplate: true }).content;
+        code = compileScript(descriptor, { id: filename.pathname, inlineTemplate: true, templateOptions }).content;
     } else {
-        const compiled = compileTemplate({ source: descriptor.template.content, filename: filename.pathname, id: filename.pathname });
+        const compiled = compileTemplate({ source: descriptor.template.content, filename: filename.pathname, id: filename.pathname, ...templateOptions });
         assert.deepEqual(compiled.errors, []);
         code = `${compiled.code}\nexport default { render };`;
     }
@@ -75,6 +77,7 @@ const AccountStudentPage = await loadComponent('components/account/AccountStuden
 const StudentDonationPage = await loadComponent('pages/StudentDonationPage.vue');
 const HomePage = await loadComponent('pages/HomePage.vue');
 const ParticipantsPage = await loadComponent('pages/ParticipantsPage.vue');
+const SponsorTier = await loadComponent('components/home/SponsorTier.vue');
 
 function node(type, text = '') {
     return {
@@ -794,17 +797,19 @@ test('a rejected delete does not clear the item that is being edited', async (t)
     assert.match(text(root), /Verwijderen geweigerd/);
 });
 
-test('sponsor editing sends the selected tier and organization type', async (t) => {
+test('sponsor editing sends the selected tier, organization type and website', async (t) => {
     browser(t, () => response(0));
     const requests = contentApi(t, {
-        program: [], challenges: [], sponsors: [{ id: 3, companyName: 'Sponsor A', sponsorshipType: 'gold', companyType: '' }],
+        program: [], challenges: [], sponsors: [{ id: 3, companyName: 'Sponsor A', sponsorshipType: 'gold', companyType: '', websiteUrl: 'https://sponsor.example/oud' }],
     });
     const { root } = mount(t, ContentManagement, { endpoints: managementEndpoints, canManageChallengeLadder: false });
     await flushUpdates();
     await clickButton(root, 'Sponsoren');
     await clickButton(root, 'Aanpassen');
+    assert.equal(field(root, 'Website (optioneel)').value, 'https://sponsor.example/oud');
     field(root, 'Sponsorniveau').props['onUpdate:modelValue']('silver');
     field(root, 'Type organisatie').props['onUpdate:modelValue']('Horeca');
+    field(root, 'Website (optioneel)').props['onUpdate:modelValue']('https://sponsor.example/nieuw');
     await nextTick();
 
     await submit(root);
@@ -812,8 +817,58 @@ test('sponsor editing sends the selected tier and organization type', async (t) 
     assert.equal(requests[0].method, 'post');
     assert.equal(requests[0].url, '/account/content/sponsors/3');
     assert.deepEqual(Object.fromEntries(requests[0].payload), {
-        companyName: 'Sponsor A', sponsorshipType: 'silver', companyType: 'Horeca', _method: 'PATCH',
+        companyName: 'Sponsor A', sponsorshipType: 'silver', companyType: 'Horeca',
+        websiteUrl: 'https://sponsor.example/nieuw', _method: 'PATCH',
     });
+});
+
+test('sponsor creation sends a website and clearing a saved website sends an empty value', async (t) => {
+    browser(t, () => response(0));
+    const requests = contentApi(t, {
+        program: [], challenges: [], sponsors: [{ id: 3, companyName: 'Sponsor A', sponsorshipType: 'gold', companyType: '', websiteUrl: 'https://sponsor.example' }],
+    });
+    const { root } = mount(t, ContentManagement, { endpoints: managementEndpoints, canManageChallengeLadder: false });
+    await flushUpdates();
+    await clickButton(root, 'Sponsoren');
+    field(root, 'Bedrijfsnaam').props['onUpdate:modelValue']('Nieuwe sponsor');
+    field(root, 'Website (optioneel)').props['onUpdate:modelValue']('https://nieuw.example');
+    await nextTick();
+    await submit(root);
+
+    assert.equal(requests[0].url, '/account/content/sponsors');
+    assert.equal(requests[0].payload.get('websiteUrl'), 'https://nieuw.example');
+    assert.equal(requests[0].payload.has('_method'), false);
+
+    await clickButton(root, 'Aanpassen');
+    field(root, 'Website (optioneel)').props['onUpdate:modelValue']('');
+    await nextTick();
+    await submit(root);
+
+    assert.equal(requests[1].payload.get('websiteUrl'), '');
+    assert.equal(requests[1].payload.get('_method'), 'PATCH');
+});
+
+test('sponsors with a website have clear safe external links with or without a logo and others remain unlinked', (t) => {
+    const { root } = mount(t, SponsorTier, { tier: {
+        id: 'gold', name: 'Goud', price: 'Meer dan € 100', sponsors: [
+            { name: 'Met logo', url: 'https://logo.example', logo: '/logo.png' },
+            { name: 'Zonder logo', url: 'http://naam.example', logo: null },
+            { name: 'Zonder website', url: null, logo: null },
+        ],
+    } });
+    const links = descendants(root, element => element.type === 'a');
+
+    assert.deepEqual(links.map(link => link.props.href), ['https://logo.example', 'http://naam.example']);
+    for (const link of links) {
+        assert.match(text(link), /Bezoek website/);
+        assert.equal(link.props.target, '_blank');
+        assert.equal(link.props.rel, 'noopener noreferrer');
+        assert.match(link.props['aria-label'], /opent in nieuw tabblad/);
+    }
+    assert.equal(descendants(links[0], element => element.type === 'img')[0].props.src, '/logo.png');
+    assert.match(text(links[1]), /Zonder logo/);
+    assert.match(text(root), /Zonder website/);
+    assert.equal(descendants(root, element => element.type === 'span' && text(element) === 'Zonder website').some(element => element.props.href), false);
 });
 
 test('public share QR cards have downloads and the correct safe navigation links', (t) => {
@@ -1048,11 +1103,18 @@ for (const [key, index, target] of [
 });
 
 const studentThemes = {
-    rose: { label: 'Rood', accent: '#be123c', tint: '#fff1f2' },
-    blue: { label: 'Blauw', accent: '#1d4ed8', tint: '#eff6ff' },
-    green: { label: 'Groen', accent: '#15803d', tint: '#f0fdf4' },
+    rose: { label: 'Framboos', accent: '#e11d48', tint: '#fff1f2' },
+    red: { label: 'Rood', accent: '#ef4444', tint: '#fef2f2' },
+    orange: { label: 'Oranje', accent: '#f97316', tint: '#fff7ed' },
+    amber: { label: 'Amber', accent: '#f59e0b', tint: '#fffbeb' },
+    yellow: { label: 'Geel', accent: '#facc15', tint: '#fefce8' },
+    green: { label: 'Groen', accent: '#22c55e', tint: '#f0fdf4' },
+    teal: { label: 'Turquoise', accent: '#14b8a6', tint: '#f0fdfa' },
+    blue: { label: 'Blauw', accent: '#3b82f6', tint: '#eff6ff' },
+    white: { label: 'Wit', accent: '#ffffff', tint: '#f8fafc' },
+    black: { label: 'Zwart', accent: '#000000', tint: '#f1f5f9' },
 };
-const studentPage = { id: 7, name: 'Lisa Jansen', bio: 'Ik doe mee om wensen waar te maken.', theme: 'rose', url: '/studenten/7' };
+const studentPage = { id: 7, name: 'Lisa Jansen', bio: 'Ik doe mee om wensen waar te maken.', theme: 'rose', customColor: null, goalCents: 50000, url: '/studenten/7' };
 
 function participantsData() {
     return {
@@ -1190,7 +1252,7 @@ test('participants refresh their story, colour and amount while retaining the se
     assert.equal(field(root, 'Zoek een student').value, 'lisa');
     assert.match(text(withClass(root, 'student-card')[0]), /Mijn nieuwe verhaal/);
     assert.match(text(withClass(root, 'student-card')[0]), /€\s*40/);
-    assert.equal(withClass(root, 'student-card')[0].props.style['--student-accent'], '#1d4ed8');
+    assert.equal(withClass(root, 'student-card')[0].props.style['--student-accent'], '#3b82f6');
     assert.doesNotMatch(text(root), /laatst bekende gegevens/);
     assert.ok([...flow.timers.values()].every(timer => timer.delay === 10000));
 });
@@ -1228,7 +1290,7 @@ test('students get a page editing tab beside General and keep their draft when s
     field(root, 'Blauw').props['onUpdate:modelValue']('blue');
     await nextTick();
     assert.match(text(withClass(root, 'student-card')[0]), /Mijn conceptverhaal/);
-    assert.equal(withClass(root, 'student-card')[0].props.style['--student-accent'], '#1d4ed8');
+    assert.equal(withClass(root, 'student-card')[0].props.style['--student-accent'], '#3b82f6');
     await clickButton(root, 'Algemeen');
     await clickButton(root, 'Pagina aanpassen');
 
@@ -1259,7 +1321,7 @@ function pageEditor(t, patch) {
     return { root, saved };
 }
 
-test('the editor saves only the chosen theme and bio and announces the saved public page', async (t) => {
+test('the editor saves the chosen theme, bio and goal and announces the saved public page', async (t) => {
     const sent = [];
     const updated = { ...studentPage, bio: 'Mijn opgeslagen verhaal.', theme: 'green' };
     const { root, saved } = pageEditor(t, async (url, payload) => {
@@ -1272,10 +1334,149 @@ test('the editor saves only the chosen theme and bio and announces the saved pub
 
     await submit(root);
 
-    assert.deepEqual(sent, [{ url: '/account/pagina', payload: { bio: updated.bio, theme: 'green' } }]);
+    assert.deepEqual(sent, [{ url: '/account/pagina', payload: { bio: updated.bio, theme: 'green', customColor: null, goalCents: 50000 } }]);
     assert.deepEqual(saved, [updated]);
     assert.match(text(root), /Je pagina is aangepast/);
     assert.equal(descendants(root, element => element.type === 'a' && text(element) === 'Bekijk mijn pagina')[0].props.href, '/studenten/7');
+});
+
+test('named colour tiles show the exact HEX value and keep that same colour in the card, progress and donation button', async (t) => {
+    const { root } = pageEditor(t, async () => {});
+
+    assert.equal(withClass(root, 'student-color-option').length, Object.keys(studentThemes).length);
+    assert.doesNotMatch(text(root), /Jouw gekozen kleur/);
+    for (const [key, option] of Object.entries(studentThemes)) {
+        field(root, option.label).props['onUpdate:modelValue'](key);
+        await nextTick();
+
+        const selected = withClass(root, 'student-color-option--selected');
+        assert.equal(selected.length, 1);
+        assert.match(text(selected[0]), new RegExp(option.label));
+        assert.match(text(selected[0]), new RegExp(option.accent.toUpperCase()));
+        assert.equal(selected[0].props.style['--student-accent'], option.accent);
+        assert.equal(field(root, option.label).props['aria-label'], `${option.label}, ${option.accent.toUpperCase()}`);
+        assert.equal(withClass(root, 'student-card')[0].props.style['--student-accent'], option.accent);
+        assert.equal(withClass(root, 'student-card')[0].props.style['--student-progress'], option.accent);
+        assert.equal(withClass(root, 'student-button-preview')[0].props.style['--student-accent'], option.accent);
+        assert.equal(field(root, 'HEX-kleurcode').value, option.accent);
+    }
+});
+
+test('the colour picker previews any custom colour and saves the exact goal in cents', async (t) => {
+    const sent = [];
+    const updated = { ...studentPage, customColor: '#f3a219', goalCents: 75025 };
+    const { root, saved } = pageEditor(t, async (url, payload) => {
+        sent.push(payload);
+        return { data: { message: 'Je pagina is aangepast.', studentPage: updated } };
+    });
+    field(root, 'Kleurenkiezer').props.onInput({ target: { value: '#f3a219' } });
+    field(root, 'Mijn streefbedrag in euro').props['onUpdate:modelValue']('750.25');
+    await nextTick();
+
+    const card = withClass(root, 'student-card')[0];
+    assert.equal(card.props.style['--student-accent'], '#f3a219');
+    assert.equal(card.props.style['--student-progress'], '#f3a219');
+    assert.equal(withClass(root, 'student-color-option--selected').length, 0);
+    assert.equal(withClass(root, 'student-button-preview')[0].props.style['--student-accent'], '#f3a219');
+    assert.match(text(card), /750,25/);
+    assert.equal(field(root, 'HEX-kleurcode').value, '#f3a219');
+    await submit(root);
+
+    assert.deepEqual(sent, [{ theme: 'rose', bio: studentPage.bio, customColor: '#f3a219', goalCents: 75025 }]);
+    assert.deepEqual(saved, [updated]);
+});
+
+test('the editor accepts a typed HEX colour and returning to a preset clears the custom colour', async (t) => {
+    const sent = [];
+    const { root } = pageEditor(t, async (url, payload) => {
+        sent.push(payload);
+        return { data: { message: 'Opgeslagen.', studentPage: { ...studentPage, ...payload } } };
+    });
+    field(root, 'Eigen kleur').props['onUpdate:modelValue']('custom');
+    field(root, 'HEX-kleurcode').props['onUpdate:modelValue']('#ffffff');
+    await nextTick();
+    assert.equal(withClass(root, 'student-card')[0].props.style['--student-accent'], '#ffffff');
+    await submit(root);
+
+    field(root, 'Blauw').props['onUpdate:modelValue']('blue');
+    await nextTick();
+    assert.equal(withClass(root, 'student-card')[0].props.style['--student-accent'], '#3b82f6');
+    assert.equal(field(root, 'HEX-kleurcode').value, '#3b82f6');
+    await submit(root);
+
+    assert.equal(sent[0].customColor, '#ffffff');
+    assert.equal(sent[1].customColor, null);
+    assert.equal(sent[1].theme, 'blue');
+});
+
+for (const value of ['', '0', '-25', '1.005', '42949672.96']) test(`invalid goal ${JSON.stringify(value)} is not rounded or submitted`, async (t) => {
+    let calls = 0;
+    const { root } = pageEditor(t, async () => { calls++; });
+    field(root, 'Mijn streefbedrag in euro').props['onUpdate:modelValue'](value);
+    await nextTick();
+    await submit(root);
+
+    assert.equal(calls, 0);
+    assert.match(text(root), /Vul een streefbedrag in/);
+    assert.equal(field(root, 'Mijn streefbedrag in euro').value, value);
+});
+
+test('invalid custom colour input stays visible with an error and is never submitted or applied as CSS', async (t) => {
+    let calls = 0;
+    const { root } = pageEditor(t, async () => { calls++; });
+    field(root, 'Eigen kleur').props['onUpdate:modelValue']('custom');
+    field(root, 'HEX-kleurcode').props['onUpdate:modelValue']('red; background:url(javascript:alert(1))');
+    await nextTick();
+    await submit(root);
+
+    assert.equal(calls, 0);
+    assert.match(text(root), /Vul een geldige kleurcode in/);
+    assert.equal(withClass(root, 'student-card')[0].props.style['--student-accent'], '#e11d48');
+});
+
+test('lowering and raising a goal immediately updates the existing account counter without reloading or changing raised donations', async (t) => {
+    browser(t, () => response(30000));
+    const originalPatch = axios.patch;
+    axios.patch = async (url, payload) => ({ data: { message: 'Je pagina is aangepast.', studentPage: { ...studentPage, ...payload } } });
+    after(t, () => { axios.patch = originalPatch; });
+    const { root } = mount(t, AccountDashboard, { qr: accountData({
+        studentPage, studentPageThemes: studentThemes, personalFundraising: { goalCents: 50000, raisedCents: 30000 },
+        endpoints: { ...accountData().endpoints, studentPageUpdate: '/account/pagina' },
+    }) });
+    await flushUpdates();
+    await clickButton(root, 'Pagina aanpassen');
+    field(root, 'Mijn streefbedrag in euro').props['onUpdate:modelValue']('250');
+    await nextTick();
+    await submit(root);
+    await clickButton(root, 'Algemeen');
+
+    const counter = withClass(root, 'donation-counter')[0];
+    assert.match(text(counter), /van €\s*250/);
+    assert.match(text(withClass(counter, 'counter-total')[0]), /€\s*300/);
+    assert.match(text(counter), /Doel behaald/);
+    assert.equal(descendants(counter, element => element.props.role === 'progressbar')[0].props['aria-valuenow'], 100);
+
+    await clickButton(root, 'Pagina aanpassen');
+    field(root, 'Mijn streefbedrag in euro').props['onUpdate:modelValue']('750');
+    await nextTick();
+    await submit(root);
+    await clickButton(root, 'Algemeen');
+
+    assert.match(text(counter), /van €\s*750/);
+    assert.match(text(withClass(counter, 'counter-total')[0]), /€\s*300/);
+    assert.doesNotMatch(text(counter), /Doel behaald/);
+    assert.equal(descendants(counter, element => element.props.role === 'progressbar')[0].props['aria-valuenow'], 40);
+});
+
+test('public participant cards use each students own goal and saved custom colour rather than the shared default', (t) => {
+    const { root } = mount(t, StudentCard, {
+        student: { ...studentPage, customColor: '#abcdef', goalCents: 25000, raisedCents: 12500 },
+        themes: studentThemes, goalCents: 50000,
+    });
+
+    assert.equal(withClass(root, 'student-card')[0].props.style['--student-accent'], '#abcdef');
+    assert.match(text(root), /van €\s*250/);
+    assert.equal(descendants(root, element => element.props.role === 'progressbar')[0].props['aria-valuenow'], 50);
 });
 
 test('a failed page save retains the draft and validation messages and can be retried', async (t) => {
@@ -1318,6 +1519,8 @@ test('the editor does not submit twice while a save is pending and preserves a d
 
 test('the actual public student page shows its story, locks the recipient and polls the public personal meter', async (t) => {
     const data = publicStudentData();
+    data.qr.studentPage = { ...studentPage, customColor: '#ffffff', goalCents: 25000 };
+    data.qr.personalFundraising.goalCents = 25000;
     const flow = browser(t, () => response(3500));
     window.location = { hash: '', pathname: '/studenten/7', search: '' };
     const { root } = mount(t, QrPage, { ...data, page: { name: 'qr' } });
@@ -1330,6 +1533,8 @@ test('the actual public student page shows its story, locks the recipient and po
     assert.deepEqual(flow.requests.map(request => request.url), ['/studenten/7/totaal']);
     assert.equal(withClass(root, 'student-ranking').length, 0);
     assert.equal(descendants(root, element => element.type === 'a' && element.props.href === '/deelnemers').length, 1);
+    assert.equal(withClass(root, 'student-donation-page')[0].props.style['--student-accent'], '#ffffff');
+    assert.match(text(withClass(root, 'donation-counter')[0]), /van €\s*250/);
 });
 
 test('without online payments the personal page clearly explains that foundation donations are not counted automatically', async (t) => {
@@ -1354,7 +1559,7 @@ test('student stories and names are escaped in both public cards and personal pa
         assert.match(html, /&lt;script&gt;/);
         assert.match(html, /&lt;img src=x/);
         assert.doesNotMatch(html, /<script>|<img src=x|javascript:/);
-        assert.match(html, /--student-accent:#be123c/);
+        assert.match(html, /--student-accent:#e11d48/);
     }
 });
 

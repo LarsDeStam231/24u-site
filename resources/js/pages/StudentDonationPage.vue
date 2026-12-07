@@ -12,14 +12,14 @@ const props = defineProps({
     links: { type: Object, required: true },
 });
 const student = computed(() => props.qr.studentPage);
-const themeStyle = computed(() => studentThemeStyle(student.value.theme, props.event.studentPageThemes));
+const themeStyle = computed(() => studentThemeStyle(student.value.theme, props.event.studentPageThemes, student.value.customColor));
 </script>
 
 <template>
     <div class="student-donation-page student-themed mx-auto grid w-full max-w-6xl gap-6" :style="themeStyle">
         <a :href="links.participants" class="justify-self-start text-sm font-semibold text-slate-600 underline underline-offset-4">← Alle deelnemers</a>
         <section class="student-story grid gap-4 rounded-2xl border border-slate-200 p-6 sm:p-8" aria-labelledby="student-story-title">
-            <p class="student-story-label flex items-center gap-2 text-sm font-bold"><AppIcon name="heart" />Mijn actie voor {{ event.foundation.name }}</p>
+            <p class="student-story-label flex items-center gap-3 text-sm font-bold"><span class="student-story-icon flex size-10 shrink-0 items-center justify-center rounded-xl"><AppIcon name="heart" /></span>Mijn actie voor {{ event.foundation.name }}</p>
             <h1 id="student-story-title" class="text-3xl font-extrabold sm:text-4xl">{{ student.name }}</h1>
             <p class="max-w-3xl leading-relaxed whitespace-pre-line text-slate-700">{{ student.bio || `Ik doe mee aan ${event.name} om samen bijzondere wensen mogelijk te maken. Help jij mij om mijn donatiedoel te behalen?` }}</p>
         </section>

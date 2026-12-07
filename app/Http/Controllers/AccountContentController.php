@@ -208,30 +208,38 @@ class AccountContentController extends Controller
         ];
     }
 
-    /** @return array{companyName: string, sponsorshipType: string, companyType?: ?string, logo?: mixed, removeLogo?: bool} */
-    /** @return array{companyName: string, sponsorshipType: string, companyType?: ?string} */
+    /** @return array{companyName: string, sponsorshipType: string, companyType?: ?string, websiteUrl?: ?string, logo?: mixed, removeLogo?: bool} */
     private function validateSponsor(Request $request, ?Sponsor $sponsor = null): array
     {
         return $request->validate([
             'companyName' => ['required', 'string', 'max:255', Rule::unique('sponsor', 'company_name')->ignore($sponsor?->id)],
             'sponsorshipType' => ['required', Rule::in(['gold', 'silver', 'bronze'])],
             'companyType' => ['nullable', Rule::in(['School', 'Supermarkt', 'Horeca', 'Bakkerij'])],
+            'websiteUrl' => ['nullable', 'string', 'max:2048', 'url:http,https'],
             'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:4096'],
             'removeLogo' => ['nullable', 'boolean'],
+        ], [
+            'websiteUrl.*' => 'Vul een geldige website in die begint met https:// of http:// (maximaal 2.048 tekens).',
         ]);
     }
 
     /**
-     * @param  array{companyName: string, sponsorshipType: string, companyType?: ?string}  $data
-     * @return array{company_name: string, sponsorship_type: string, company_type: string}
+     * @param  array{companyName: string, sponsorshipType: string, companyType?: ?string, websiteUrl?: ?string}  $data
+     * @return array{company_name: string, sponsorship_type: string, company_type: string, website_url?: ?string}
      */
     private function sponsorAttributes(array $data): array
     {
-        return [
+        $attributes = [
             'company_name' => $data['companyName'],
             'sponsorship_type' => $data['sponsorshipType'],
             'company_type' => $data['companyType'] ?? '',
         ];
+
+        if (array_key_exists('websiteUrl', $data)) {
+            $attributes['website_url'] = $data['websiteUrl'];
+        }
+
+        return $attributes;
     }
 
     /** @return array{id: int, slug: string, date: string, time: string, title: string, description: string, responsible: ?string, presenter: ?string, production: ?string, materials: ?string, donationChallenge: ?string, sortOrder: int} */
@@ -264,8 +272,7 @@ class AccountContentController extends Controller
         ];
     }
 
-    /** @return array{id: int, companyName: string, sponsorshipType: string, companyType: string, logoUrl: ?string} */
-    /** @return array{id: int, companyName: string, sponsorshipType: string, companyType: string} */
+    /** @return array{id: int, companyName: string, sponsorshipType: string, companyType: string, logoUrl: ?string, websiteUrl: ?string} */
     private function sponsorData(Sponsor $sponsor): array
     {
         return [
@@ -274,6 +281,7 @@ class AccountContentController extends Controller
             'sponsorshipType' => $sponsor->sponsorship_type,
             'companyType' => $sponsor->company_type,
             'logoUrl' => $sponsor->logoUrl(),
+            'websiteUrl' => $sponsor->website_url,
         ];
     }
 }

@@ -50,7 +50,7 @@ function blankChallengeForm() {
 }
 
 function blankSponsorForm() {
-    return { id: null, companyName: '', sponsorshipType: 'bronze', companyType: '', logoUrl: null, logo: null, removeLogo: false };
+    return { id: null, companyName: '', sponsorshipType: 'bronze', companyType: '', websiteUrl: '', logoUrl: null, logo: null, removeLogo: false };
 }
 
 const sponsorLogoInput = ref(null);
@@ -204,6 +204,7 @@ async function saveSponsor() {
     data.append('companyName', sponsor.companyName);
     data.append('sponsorshipType', sponsor.sponsorshipType);
     data.append('companyType', sponsor.companyType || '');
+    data.append('websiteUrl', sponsor.websiteUrl || '');
     if (sponsor.logo) data.append('logo', sponsor.logo);
     if (sponsor.removeLogo) data.append('removeLogo', '1');
     // PHP only parses file uploads on POST, so updates use Laravel's method spoofing.
@@ -323,6 +324,11 @@ onMounted(loadContent);
                         <label class="grid gap-1">Sponsorniveau<select v-model="sponsorForm.sponsorshipType" class="w-full rounded border border-slate-300 bg-white p-2"><option v-for="type in sponsorshipTypes" :key="type.value" :value="type.value">{{ type.label }}</option></select></label>
                         <label class="grid gap-1">Type organisatie<select v-model="sponsorForm.companyType" class="w-full rounded border border-slate-300 bg-white p-2"><option v-for="type in companyTypes" :key="type.label" :value="type.value">{{ type.label }}</option></select></label>
                     </div>
+                    <label class="grid gap-1">
+                        Website (optioneel)
+                        <input v-model="sponsorForm.websiteUrl" type="url" class="w-full rounded border border-slate-300 bg-white p-2" placeholder="https://www.bedrijf.nl" maxlength="2048" aria-describedby="sponsor-website-help" />
+                        <span id="sponsor-website-help" class="text-sm font-normal text-slate-600">Naam en logo linken naar deze website. Laat leeg om de link te verwijderen.</span>
+                    </label>
                     <div class="flex flex-wrap items-end gap-4">
                         <div v-if="currentSponsorLogo" class="flex h-24 w-40 items-center justify-center rounded border border-slate-200 bg-white p-2">
                             <img :src="currentSponsorLogo" :alt="`Logo van ${sponsorForm.companyName || 'de sponsor'}`" class="max-h-full max-w-full object-contain" />
@@ -344,6 +350,7 @@ onMounted(loadContent);
                             <div>
                             <p class="font-semibold">{{ sponsor.companyName }}</p>
                             <p class="text-sm text-slate-600">{{ sponsor.sponsorshipType }} · {{ sponsor.companyType || 'Overig' }}</p>
+                            <a v-if="sponsor.websiteUrl" :href="sponsor.websiteUrl" target="_blank" rel="noopener noreferrer" class="mt-1 block break-all text-sm text-blue-700 underline underline-offset-2">{{ sponsor.websiteUrl }}</a>
                             </div>
                         </div>
                         <div class="flex gap-2">
