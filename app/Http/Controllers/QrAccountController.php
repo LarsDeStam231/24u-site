@@ -8,6 +8,7 @@ use App\QrCredentials;
 use App\QrImage;
 use App\QrPageData;
 use App\StudentPageData;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -60,13 +61,30 @@ class QrAccountController extends Controller
             ->header('Cache-Control', 'no-store');
     }
 
-    public function requests(): JsonResponse
+    public function requests(Request $request): JsonResponse
     {
         Gate::authorize('manage-qr-accounts');
+        $data = $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+        ], [
+            'search.*' => 'Zoek op naam of studentnummer met maximaal 255 tekens.',
+        ]);
+        $search = trim($data['search'] ?? '');
+        $query = User::query();
 
-        $users = User::query()->orderBy('id')->paginate(25, ['id', 'name', 'email', 'role', 'registration_status']);
+        if ($search !== '') {
+            $query->where(function (Builder $query) use ($search): void {
+                $query->whereLike('name', '%'.$search.'%')
+                    ->orWhereLike('student_number', '%'.$search.'%');
+            });
+        }
+
+        $users = $query->orderBy('id')
+            ->paginate(25, ['id', 'name', 'email', 'student_number', 'role', 'registration_status'])
+            ->withQueryString();
         $users->through(fn (User $user): array => [
             'id' => $user->id, 'name' => $user->name, 'email' => $user->email,
+            'studentNumber' => $user->student_number,
             'role' => $user->role, 'registration_status' => $user->registration_status,
             'approveUrl' => route('account.approve', $user), 'inviteUrl' => route('account.invite', $user),
         ]);

@@ -6,6 +6,8 @@ import ActionButton from '../ui/ActionButton.vue';
 const props = defineProps({ endpoints: { type: Object, required: true } });
 const accounts = ref(null);
 const selected = ref([]);
+const search = ref('');
+const appliedSearch = ref('');
 const busy = ref(false);
 const message = ref('');
 const error = ref('');
@@ -31,9 +33,23 @@ async function perform(action) {
     }
 }
 
-async function loadAccounts(url = props.endpoints.requests) {
-    accounts.value = (await axios.get(url)).data;
+async function loadAccounts(url = props.endpoints.requests, params = appliedSearch.value ? { search: appliedSearch.value } : {}) {
+    accounts.value = (await axios.get(url, { params })).data;
     selected.value = [];
+}
+
+async function searchAccounts() {
+    const query = search.value.trim();
+    await perform(async () => {
+        await loadAccounts(props.endpoints.requests, query ? { search: query } : {});
+        appliedSearch.value = query;
+        search.value = query;
+    });
+}
+
+async function clearSearch() {
+    search.value = '';
+    await searchAccounts();
 }
 
 async function manageAccount(account, status) {
@@ -68,18 +84,34 @@ onMounted(() => perform(() => loadAccounts()));
             <ActionButton :disabled="busy || !selected.length" @click="inviteSelected">Geselecteerde studenten uitnodigen ({{ selected.length }})</ActionButton>
         </header>
 
+        <form class="account-card grid gap-3" role="search" aria-label="Registraties doorzoeken" @submit.prevent="searchAccounts">
+            <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                <label class="account-field grid min-w-0 gap-2" for="account-registration-search">
+                    Zoek op naam of studentnummer
+                    <input id="account-registration-search" v-model="search" type="search" class="account-input" placeholder="Bijvoorbeeld Lisa Jansen of P123456…" maxlength="255" autocomplete="off" :disabled="busy" aria-describedby="account-registration-search-help" />
+                </label>
+                <div class="flex flex-wrap gap-2">
+                    <ActionButton type="submit" :disabled="busy">Zoeken</ActionButton>
+                    <ActionButton v-if="search || appliedSearch" variant="outline" :disabled="busy" @click="clearSearch">Wis zoeken</ActionButton>
+                </div>
+            </div>
+            <p id="account-registration-search-help" class="account-muted">Zoekt in alle registraties, niet alleen op deze pagina. Je kunt ook een deel van een naam of studentnummer invullen.</p>
+        </form>
+
         <p v-if="message" role="status" class="rounded-lg border border-green-200 bg-green-50 p-3 text-green-950">{{ message }}</p>
         <p v-if="error" role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-red-950">{{ error }}</p>
         <p v-if="!accounts && busy" role="status" class="account-muted">Registraties laden…</p>
         <ActionButton v-if="!accounts && !busy" variant="outline" @click="perform(() => loadAccounts())">Registraties opnieuw laden</ActionButton>
 
         <template v-if="accounts">
+            <p role="status" class="account-muted">{{ accounts.total ?? accounts.data.length }} {{ (accounts.total ?? accounts.data.length) === 1 ? 'registratie' : 'registraties' }}<template v-if="appliedSearch"> gevonden voor ‘{{ appliedSearch }}’</template>.</p>
             <div class="grid gap-4 lg:grid-cols-2">
                 <article v-for="account in accounts.data" :key="account.id" class="account-card grid min-w-0 content-start gap-5">
                     <header class="flex flex-wrap items-start justify-between gap-3">
                         <div class="grid min-w-0 gap-1">
                             <h3 class="font-semibold">{{ account.name || 'Nieuwe deelnemer' }}</h3>
                             <p class="account-muted break-all">{{ account.email }}</p>
+                            <p v-if="account.studentNumber" class="account-muted">Studentnummer: <span class="font-mono font-medium text-slate-700">{{ account.studentNumber }}</span></p>
                         </div>
                         <span class="account-status" :class="`account-status--${account.registration_status}`">{{ statuses[account.registration_status] || account.registration_status }}</span>
                     </header>
@@ -99,10 +131,10 @@ onMounted(() => perform(() => loadAccounts()));
                     </div>
                 </article>
             </div>
-            <p v-if="!accounts.data.length" class="account-empty-state">Er zijn geen registraties gevonden.</p>
+            <p v-if="!accounts.data.length" class="account-empty-state">{{ appliedSearch ? `Er zijn geen registraties gevonden voor ‘${appliedSearch}’. Probeer een andere naam of studentnummer.` : 'Er zijn geen registraties gevonden.' }}</p>
             <nav v-if="accounts.prev_page_url || accounts.next_page_url" class="flex gap-2" aria-label="Registratiepagina's">
-                <ActionButton v-if="accounts.prev_page_url" variant="outline" :disabled="busy" @click="perform(() => loadAccounts(accounts.prev_page_url))">Vorige</ActionButton>
-                <ActionButton v-if="accounts.next_page_url" variant="outline" :disabled="busy" @click="perform(() => loadAccounts(accounts.next_page_url))">Volgende</ActionButton>
+                <ActionButton v-if="accounts.prev_page_url" variant="outline" :disabled="busy" @click="perform(() => loadAccounts(accounts.prev_page_url, {}))">Vorige</ActionButton>
+                <ActionButton v-if="accounts.next_page_url" variant="outline" :disabled="busy" @click="perform(() => loadAccounts(accounts.next_page_url, {}))">Volgende</ActionButton>
             </nav>
         </template>
     </section>
