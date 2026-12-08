@@ -12,7 +12,6 @@ const emptySlots = computed(() => Math.max(0, 3 - props.tier.sponsors.length));
         <div class="sponsor-slots">
             <component :is="sponsor.url ? 'a' : 'span'" v-for="sponsor in tier.sponsors" :key="sponsor.name" :href="sponsor.url || undefined" :target="sponsor.url ? '_blank' : undefined" :rel="sponsor.url ? 'noopener noreferrer' : undefined" :aria-label="sponsor.url ? `Bezoek de website van ${sponsor.name} (opent in nieuw tabblad)` : undefined" class="sponsor-slot" :class="{ 'sponsor-slot--linked': Boolean(sponsor.url) }">
                 <img v-if="sponsor.logo" :src="sponsor.logo" :alt="sponsor.name" loading="lazy"><span v-else>{{ sponsor.name }}</span>
-                <span v-if="sponsor.url" class="sponsor-website-link">Bezoek website ↗</span>
             </component>
             <span v-for="slot in emptySlots" :key="`empty-${slot}`" class="sponsor-slot sponsor-slot--empty">Uw logo hier</span>
         </div>

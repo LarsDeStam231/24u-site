@@ -15,10 +15,10 @@ class Donation extends Model
     /** @var list<string> */
     public const STATUSES = ['pending', 'completed', 'failed', 'cancelled', 'refunded', 'expired'];
 
-    /** @return array{amount: string, is_anonymous: string} */
+    /** @return array{amount: string, is_anonymous: string, transaction_fee_cents: string} */
     protected function casts(): array
     {
-        return ['amount' => 'decimal:2', 'is_anonymous' => 'boolean'];
+        return ['amount' => 'decimal:2', 'is_anonymous' => 'boolean', 'transaction_fee_cents' => 'integer'];
     }
 
     /** @return BelongsTo<Donor, $this> */
@@ -35,6 +35,21 @@ class Donation extends Model
     public function student(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function amountCents(): int
+    {
+        return (int) round((float) $this->amount * 100);
+    }
+
+    public function totalAmountCents(): int
+    {
+        return $this->amountCents() + (int) $this->transaction_fee_cents;
+    }
+
+    public function totalAmount(): string
+    {
+        return number_format($this->totalAmountCents() / 100, 2, '.', '');
     }
 
     public static function completedAmountCents(): int

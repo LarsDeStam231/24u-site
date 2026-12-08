@@ -45,12 +45,14 @@ class DonationController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email:rfc', 'max:255'],
             'anonymous' => ['sometimes', 'boolean'],
+            'coverTransactionCosts' => ['sometimes', 'boolean'],
             'student' => ['nullable', 'string', 'regex:/^[A-Za-z0-9]{64}$/'],
             'studentId' => ['nullable', 'integer', 'min:1', 'prohibits:student'],
         ], [
             'amountCents.*' => 'Kies een bedrag tussen € '.$this->euros($limits['minCents']).' en € '.$this->euros($limits['maxCents']).'.',
             'name.*' => 'Vul je naam in.',
             'email.*' => 'Vul een geldig e-mailadres in.',
+            'coverTransactionCosts.*' => 'Kies of je wilt bijdragen aan de transactiekosten.',
             'student.*' => 'Deze donatielink is ongeldig.',
             'studentId.*' => 'Kies een geldige student.',
         ]);
@@ -69,6 +71,7 @@ class DonationController extends Controller
         $donation->donor_id = $this->donorFor(trim($data['name']), Str::lower($data['email']))->id;
         $donation->user_id = $student?->id;
         $donation->amount = number_format($data['amountCents'] / 100, 2, '.', '');
+        $donation->transaction_fee_cents = $request->boolean('coverTransactionCosts') ? ($limits['transactionFeeCents'] ?? 0) : 0;
         $donation->is_anonymous = $request->boolean('anonymous');
         $donation->status = 'pending';
         $donation->save();
@@ -102,7 +105,9 @@ class DonationController extends Controller
         $pageData = $this->donationPageData($eventPageData);
         $pageData['page']['donationResult'] = [
             'status' => $donation->status,
-            'amountCents' => (int) round((float) $donation->amount * 100),
+            'amountCents' => $donation->amountCents(),
+            'transactionFeeCents' => $donation->transaction_fee_cents,
+            'totalAmountCents' => $donation->totalAmountCents(),
         ];
 
         return view('site', compact('pageData'));

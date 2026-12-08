@@ -42,7 +42,7 @@ onMounted(() => load());
             <div class="grid max-w-xl gap-1">
                 <p class="account-eyebrow">Donatiebeheer</p>
                 <h2 id="account-donations-title" class="text-xl font-semibold">Donaties</h2>
-                <p class="account-muted">Alle donaties via de website, de nieuwste bovenaan. Alleen betaalde donaties tellen mee in de teller.</p>
+                <p class="account-muted">Alle donaties via de website, de nieuwste bovenaan. Alleen betaalde donaties tellen mee in de teller; vrijwillige kostenbijdragen niet.</p>
             </div>
             <label class="account-field grid gap-2" for="account-donation-status">
                 Status
@@ -59,19 +59,24 @@ onMounted(() => load());
 
         <template v-if="donations">
             <dl class="account-details account-card grid gap-4 sm:grid-cols-2">
-                <div><dt>Totaal betaald</dt><dd>{{ formatMoney(donations.totals.completedCents) }}</dd></div>
+                <div><dt>Totaal donaties</dt><dd>{{ formatMoney(donations.totals.completedCents) }}</dd></div>
+                <div><dt>Kostenbijdragen</dt><dd>{{ formatMoney(donations.totals.completedFeeCents) }}</dd></div>
+                <div><dt>Totaal betaald</dt><dd>{{ formatMoney(donations.totals.completedPaymentCents) }}</dd></div>
                 <div><dt>Betaalde donaties</dt><dd>{{ donations.totals.completedCount }}</dd></div>
             </dl>
             <div class="grid gap-4 lg:grid-cols-2">
                 <article v-for="donation in donations.data" :key="donation.id" class="account-card grid min-w-0 content-start gap-4">
                     <header class="flex flex-wrap items-start justify-between gap-3">
                         <div class="grid min-w-0 gap-1">
-                            <h3 class="font-semibold">{{ formatMoney(donation.amountCents) }}</h3>
+                            <p class="account-muted">Betaalbedrag</p>
+                            <h3 class="font-semibold">{{ formatMoney(donation.totalAmountCents) }}</h3>
                             <p class="account-muted">{{ formatDate(donation.createdAt, { year: 'numeric', hour: '2-digit', minute: '2-digit' }) }}</p>
                         </div>
                         <span class="account-status" :class="`account-status--${statusStyles[donation.status] || 'rejected'}`">{{ statuses[donation.status] || donation.status }}</span>
                     </header>
                     <dl class="account-details grid gap-4 sm:grid-cols-2">
+                        <div><dt>Donatie</dt><dd>{{ formatMoney(donation.amountCents) }}</dd></div>
+                        <div><dt>Kostenbijdrage</dt><dd>{{ formatMoney(donation.transactionFeeCents) }}</dd></div>
                         <div><dt>Donateur</dt><dd>{{ donation.donorName }}<template v-if="donation.anonymous"> (anoniem op de site)</template></dd></div>
                         <div><dt>E-mailadres</dt><dd class="break-all">{{ donation.donorEmail }}</dd></div>
                         <div><dt>Betaalmethode</dt><dd>{{ donation.paymentMethod || 'Onbekend' }}</dd></div>

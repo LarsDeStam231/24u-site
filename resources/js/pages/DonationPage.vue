@@ -17,7 +17,7 @@ const props = defineProps({
 });
 
 const results = {
-    completed: { title: 'Bedankt voor je donatie!', text: amount => `Je betaling van ${amount} is ontvangen en telt mee in de tussenstand.` },
+    completed: { title: 'Bedankt voor je donatie!', text: amount => `Je betaling van ${amount} is ontvangen. Je donatie telt mee in de tussenstand; de kostenbijdrage niet.` },
     pending: { title: 'We wachten op je betaling', text: amount => `Je betaling van ${amount} is nog niet bevestigd. Zodra dat gebeurt, telt je donatie automatisch mee.` },
     refunded: { title: 'Je donatie is terugbetaald', text: amount => `De betaling van ${amount} is teruggestort en telt niet mee in de tussenstand.` },
 };
@@ -27,7 +27,11 @@ const result = computed(() => {
     if (!donation) return null;
     const { title, text } = results[donation.status] || failedResult;
 
-    return { title, text: text(formatMoney(donation.amountCents)) };
+    const totalAmountCents = donation.totalAmountCents ?? donation.amountCents;
+    return {
+        title, text: text(formatMoney(totalAmountCents)), amountCents: donation.amountCents,
+        transactionFeeCents: donation.transactionFeeCents ?? 0, totalAmountCents,
+    };
 });
 </script>
 
@@ -39,6 +43,11 @@ const result = computed(() => {
                 <section v-if="result" class="content-card donation-result" role="status">
                     <h2>{{ result.title }}</h2>
                     <p>{{ result.text }}</p>
+                    <dl class="mt-4 grid gap-2 text-sm">
+                        <div class="flex items-baseline justify-between gap-3"><dt>Donatie</dt><dd>{{ formatMoney(result.amountCents) }}</dd></div>
+                        <div class="flex items-baseline justify-between gap-3"><dt>Vrijwillige kostenbijdrage</dt><dd>{{ formatMoney(result.transactionFeeCents) }}</dd></div>
+                        <div class="flex items-baseline justify-between gap-3 border-t border-slate-200 pt-2 font-semibold"><dt>Totaalbedrag</dt><dd>{{ formatMoney(result.totalAmountCents) }}</dd></div>
+                    </dl>
                 </section>
                 <DonationForm v-if="links.donationStore" :endpoint="links.donationStore" :foundation="event.foundation" :limits="event.donation" :students="page.students || []" />
                 <DonationCard v-else :foundation="event.foundation" />

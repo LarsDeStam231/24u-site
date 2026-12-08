@@ -21,17 +21,25 @@ const customAmount = ref('');
 const name = ref('');
 const email = ref('');
 const anonymous = ref(false);
+const coverTransactionCosts = ref(true);
 const studentId = ref('');
 const busy = ref(false);
 const errors = ref({});
 const error = ref('');
 const inputClass = 'w-full rounded-lg border border-slate-200 bg-white p-3 text-sm font-normal text-slate-950 placeholder:text-slate-400 focus:border-rose-400 focus:outline-none focus:ring-4 focus:ring-rose-100/70';
 
-const amountCents = computed(() => (String(customAmount.value).trim() === ''
-    ? presetCents.value
-    : Math.round(Number(String(customAmount.value).trim().replace(',', '.')) * 100)));
+const amountCents = computed(() => {
+    const value = String(customAmount.value).trim().replace(',', '.');
+    if (value === '') return presetCents.value;
+    if (!/^\d+(?:\.\d{1,2})?$/.test(value)) return null;
+    const [euros, cents = ''] = value.split('.');
+    const amount = Number(euros) * 100 + Number(cents.padEnd(2, '0'));
+    return Number.isSafeInteger(amount) ? amount : null;
+});
 const validAmount = computed(() => Number.isInteger(amountCents.value)
     && amountCents.value >= props.limits.minCents && amountCents.value <= props.limits.maxCents);
+const transactionFeeCents = computed(() => coverTransactionCosts.value ? (props.limits.transactionFeeCents ?? 0) : 0);
+const totalAmountCents = computed(() => amountCents.value + transactionFeeCents.value);
 const sponsoredStudentName = computed(() => props.studentName
     || props.students.find(student => student.id === studentId.value)?.name);
 
@@ -41,7 +49,7 @@ function choosePreset(cents) {
 }
 
 async function donate() {
-    if (busy.value) return;
+    if (busy.value || !validAmount.value) return;
     busy.value = true;
     errors.value = {};
     error.value = '';
@@ -50,6 +58,7 @@ async function donate() {
         const response = await axios.post(props.endpoint, {
             amountCents: amountCents.value, name: name.value, email: email.value,
             anonymous: anonymous.value,
+            coverTransactionCosts: coverTransactionCosts.value,
             ...(props.studentToken ? { student: props.studentToken } : { studentId: props.fixedStudentId || studentId.value || null }),
         });
         window.location.assign(response.data.checkoutUrl);
@@ -89,7 +98,7 @@ async function donate() {
                     </span>
                 </label>
                 <p id="donation-amount-help" class="donation-note" :class="{ 'form-error': errors.amountCents || !validAmount }" :role="errors.amountCents || !validAmount ? 'alert' : undefined">
-                    {{ errors.amountCents?.[0] || `Je kunt tussen ${formatMoney(limits.minCents)} en ${formatMoney(limits.maxCents)} doneren.` }}
+                    {{ errors.amountCents?.[0] || `Je kunt tussen ${formatMoney(limits.minCents)} en ${formatMoney(limits.maxCents)} doneren, exclusief de vrijwillige kostenbijdrage.` }}
                 </p>
             </fieldset>
             <div v-if="!studentToken && !fixedStudentId" class="donation-recipient grid gap-2">
@@ -127,11 +136,23 @@ async function donate() {
             </label>
             <p v-if="errors.student || error" role="alert" class="rounded border border-red-300 bg-red-50 p-4 text-red-950">{{ errors.student?.[0] || error }}</p>
             <div class="donation-checkout grid gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4">
-                <div class="donation-checkout-total flex items-baseline justify-between gap-3">
-                    <span>Jouw bijdrage</span>
-                    <strong>{{ validAmount ? formatMoney(amountCents) : '—' }}</strong>
+                <div v-if="limits.transactionFeeCents" class="grid gap-2">
+                    <label class="flex cursor-pointer items-start gap-3 text-sm font-semibold" for="donation-cover-transaction-costs">
+                        <input id="donation-cover-transaction-costs" v-model="coverTransactionCosts" name="coverTransactionCosts" type="checkbox" class="mt-1 size-4 shrink-0 accent-rose-600" :disabled="busy" :aria-invalid="Boolean(errors.coverTransactionCosts)" :aria-describedby="errors.coverTransactionCosts ? 'donation-fee-help donation-fee-error' : 'donation-fee-help'" />
+                        Ik betaal {{ formatMoney(limits.transactionFeeCents) }} extra voor de iDEAL-kosten.
+                    </label>
+                    <p id="donation-fee-help" class="donation-note">Deze bijdrage is vrijwillig. Zet het vinkje uit om alleen je gekozen donatiebedrag te betalen.</p>
+                    <p v-if="errors.coverTransactionCosts" id="donation-fee-error" role="alert" class="form-error">{{ errors.coverTransactionCosts[0] }}</p>
                 </div>
-                <ActionButton type="submit" icon="heart" class="donation-submit" :disabled="busy || !validAmount">{{ busy ? 'Betaling starten…' : `Doneer ${validAmount ? formatMoney(amountCents) : ''}`.trim() }}</ActionButton>
+                <dl class="grid gap-2 text-sm" aria-live="polite" aria-atomic="true">
+                    <div class="flex items-baseline justify-between gap-3"><dt>Donatie</dt><dd>{{ validAmount ? formatMoney(amountCents) : '—' }}</dd></div>
+                    <div class="flex items-baseline justify-between gap-3"><dt>Vrijwillige kostenbijdrage</dt><dd>{{ formatMoney(transactionFeeCents) }}</dd></div>
+                    <div class="donation-checkout-total flex items-baseline justify-between gap-3 border-t border-slate-200 pt-3">
+                        <dt>Totaal te betalen</dt>
+                        <dd class="font-bold">{{ validAmount ? formatMoney(totalAmountCents) : '—' }}</dd>
+                    </div>
+                </dl>
+                <ActionButton type="submit" icon="heart" class="donation-submit" :disabled="busy || !validAmount">{{ busy ? 'Betaling starten…' : `Betaal ${validAmount ? formatMoney(totalAmountCents) : ''}`.trim() }}</ActionButton>
                 <p class="donation-security"><AppIcon name="shield" />Veilig betalen via Mollie. Je bankgegevens blijven privé.</p>
             </div>
         </form>

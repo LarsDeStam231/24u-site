@@ -18,18 +18,21 @@ class AccountDonationOverviewTest extends TestCase
         $admin = User::factory()->approved()->create(['role' => 'admin']);
         $student = User::factory()->approved()->create(['role' => 'student', 'name' => 'Sam Student']);
         $donor = Donor::factory()->create(['name' => 'Dana Donateur', 'email' => 'dana@example.com']);
-        $pending = Donation::factory()->for($donor)->create(['amount' => '100.00']);
+        Donation::factory()->for($donor)->create(['amount' => '50.00', 'transaction_fee_cents' => 25, 'status' => 'refunded']);
+        $pending = Donation::factory()->for($donor)->create(['amount' => '100.00', 'transaction_fee_cents' => 25]);
         $paid = Donation::factory()->for($donor)->completed()->create([
             'amount' => '12.50', 'user_id' => $student->id, 'payment_method' => 'ideal', 'is_anonymous' => true,
+            'transaction_fee_cents' => 25,
         ]);
 
         $response = $this->actingAs($admin)->getJson(route('account.donations.index'))->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')
-            ->assertJsonPath('totals', ['completedCents' => 1250, 'completedCount' => 1])
+            ->assertJsonPath('totals', ['completedCents' => 1250, 'completedFeeCents' => 25, 'completedPaymentCents' => 1275, 'completedCount' => 1])
             ->assertJsonPath('data.1.id', $pending->id);
 
         $this->assertSame([
-            'id' => $paid->id, 'amountCents' => 1250, 'status' => 'completed', 'paymentMethod' => 'ideal',
+            'id' => $paid->id, 'amountCents' => 1250, 'transactionFeeCents' => 25, 'totalAmountCents' => 1275,
+            'status' => 'completed', 'paymentMethod' => 'ideal',
             'anonymous' => true, 'donorName' => 'Dana Donateur', 'donorEmail' => 'dana@example.com',
             'studentName' => 'Sam Student', 'createdAt' => $paid->created_at->toIso8601String(),
         ], $response->json('data.0'));

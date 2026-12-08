@@ -47,7 +47,7 @@ return [
             'black' => ['label' => 'Zwart', 'accent' => '#000000', 'tint' => '#f1f5f9'],
             'white' => ['label' => 'Wit', 'accent' => '#ffffff', 'tint' => '#f8fafc'],
         ],
-        'donation' => ['minCents' => 100, 'maxCents' => 500000],
+        'donation' => ['minCents' => 100, 'maxCents' => 500000, 'transactionFeeCents' => 25],
         'stream' => ['live' => false, 'url' => 'https://www.youtube.com/@DCterra24uur'],
         'highlights' => [
             ['icon' => 'game', 'title' => '24 UUR LIVE', 'text' => 'Non-stop gaming en entertainment'],

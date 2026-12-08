@@ -108,7 +108,7 @@ async function save() {
             <form class="grid gap-6" :aria-busy="busy" @submit.prevent="save">
                 <fieldset class="grid min-w-0 gap-4" :disabled="busy" :aria-invalid="Boolean(errors.theme)" :aria-describedby="errors.theme ? 'student-palette-help student-theme-error' : 'student-palette-help'">
                     <legend class="mb-2 text-base font-semibold">Kies jouw kleur</legend>
-                    <p id="student-palette-help" class="account-muted">{{ palette.length }} herkenbare kleuren, van warm rood tot helder blauw. Wat je hier kiest, zie je terug op jouw pagina.</p>
+                    <p id="student-palette-help" class="account-muted">{{ palette.length }} standaardkleuren om direct te kiezen. Of kies iedere andere tint met de kleurenkiezer of een HEX-code. Wat je hier kiest, zie je terug op jouw pagina.</p>
                     <div class="student-color-grid grid grid-cols-2 gap-3 sm:grid-cols-4">
                         <label v-for="option in palette" :key="option.key" class="student-color-option student-themed" :class="{ 'student-color-option--selected': colorChoice === option.key }" :style="option.style">
                             <input v-model="colorChoice" type="radio" name="page-theme" :value="option.key" class="sr-only" :aria-label="`${option.label}, ${option.accent.toUpperCase()}`" />
