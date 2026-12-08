@@ -81,6 +81,41 @@ class DonationPaymentTest extends TestCase
         });
     }
 
+    /** @return array<string, array{array<string, bool>, int, string}> */
+    public static function transactionCostChoices(): array
+    {
+        return [
+            'covering costs' => [['coverTransactionCosts' => true], 25, '1.25'],
+            'opting out' => [['coverTransactionCosts' => false], 0, '1.00'],
+            'older form without consent' => [[], 0, '1.00'],
+        ];
+    }
+
+    /** @param array<string, bool> $choice */
+    #[DataProvider('transactionCostChoices')]
+    public function test_one_euro_donations_charge_only_the_selected_server_calculated_cost_contribution(array $choice, int $feeCents, string $paymentAmount): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([self::PAYMENTS_URL => Http::response($this->molliePayment([
+            'amount' => ['currency' => 'EUR', 'value' => $paymentAmount],
+        ]), 201)]);
+
+        $this->postJson(route('donations.store'), [
+            ...$this->validPayload(), ...$choice, 'amountCents' => 100,
+            'transactionFeeCents' => 9999, 'totalAmountCents' => 1,
+        ])->assertCreated()->assertExactJson(['checkoutUrl' => self::CHECKOUT_URL]);
+
+        $this->assertDatabaseHas('donations', [
+            'amount' => '1.00', 'transaction_fee_cents' => $feeCents, 'status' => 'pending', 'payment_id' => 'tr_test123',
+        ]);
+        Http::assertSent(function (Request $request) use ($paymentAmount): bool {
+            $payment = json_decode($request->body(), true);
+
+            return $request->method() === 'POST' && $request->url() === self::PAYMENTS_URL
+                && $payment['amount'] === ['currency' => 'EUR', 'value' => $paymentAmount];
+        });
+    }
+
     public function test_the_checkout_urls_ignore_a_forged_host_and_skip_the_webhook_without_https(): void
     {
         config(['app.url' => 'http://localhost:8000']);
@@ -128,11 +163,14 @@ class DonationPaymentTest extends TestCase
 
         return [
             'below the minimum' => [['amountCents' => 99], 'amountCents', $amount],
+            'below the minimum even with costs covered' => [['amountCents' => 75, 'coverTransactionCosts' => true], 'amountCents', $amount],
             'above the maximum' => [['amountCents' => 500001], 'amountCents', $amount],
             'fractional cents' => [['amountCents' => 12.5], 'amountCents', $amount],
             'negative amount' => [['amountCents' => -1250], 'amountCents', $amount],
             'missing name' => [['name' => ''], 'name', 'Vul je naam in.'],
             'invalid email' => [['email' => 'geen-email'], 'email', 'Vul een geldig e-mailadres in.'],
+            'invalid cost choice' => [['coverTransactionCosts' => 'yes'], 'coverTransactionCosts', 'Kies of je wilt bijdragen aan de transactiekosten.'],
+            'cost choice array' => [['coverTransactionCosts' => [true]], 'coverTransactionCosts', 'Kies of je wilt bijdragen aan de transactiekosten.'],
             'malformed student link' => [['student' => 'kort'], 'student', 'Deze donatielink is ongeldig.'],
         ];
     }
@@ -196,7 +234,7 @@ class DonationPaymentTest extends TestCase
     {
         $this->get(route('donations.index'))->assertOk()
             ->assertViewHas('pageData.links.donationStore', route('donations.store'))
-            ->assertViewHas('pageData.event.donation', ['minCents' => 100, 'maxCents' => 500000])
+            ->assertViewHas('pageData.event.donation', ['minCents' => 100, 'maxCents' => 500000, 'transactionFeeCents' => 25])
             ->assertDontSee('test_'.str_repeat('a', 30));
     }
 
@@ -244,6 +282,63 @@ class DonationPaymentTest extends TestCase
 
         $this->assertDatabaseHas('donations', ['id' => $donation->id, 'status' => 'completed', 'payment_method' => 'ideal']);
         $this->getJson(route('donations.total'))->assertExactJson(['raisedCents' => 1250]);
+    }
+
+    public function test_paid_cost_contributions_keep_the_saved_amount_and_do_not_inflate_either_donation_total(): void
+    {
+        $student = User::factory()->approved()->create(['role' => 'student']);
+        $donation = Donation::factory()->for($student, 'student')->create([
+            'amount' => '12.50', 'transaction_fee_cents' => 25, 'payment_id' => 'tr_test123',
+        ]);
+        config(['event.event.donation.transactionFeeCents' => 50]);
+        Http::preventStrayRequests();
+        Http::fake([self::PAYMENT_URL => Http::response($this->molliePayment([
+            'amount' => ['value' => '12.75', 'currency' => 'EUR'],
+            'status' => 'paid', 'paidAt' => '2026-12-16T10:00:00+00:00', 'method' => 'ideal',
+        ]))]);
+
+        $this->post(route('api.mollie.webhook'), ['id' => 'tr_test123'])->assertOk();
+        $this->post(route('api.mollie.webhook'), ['id' => 'tr_test123'])->assertOk();
+
+        $this->assertDatabaseHas('donations', [
+            'id' => $donation->id, 'amount' => '12.50', 'transaction_fee_cents' => 25, 'status' => 'completed',
+        ]);
+        $this->getJson(route('donations.total'))->assertOk()->assertExactJson(['raisedCents' => 1250]);
+        $this->getJson(route('students.donations.total', $student))->assertOk()->assertExactJson(['raisedCents' => 1250]);
+    }
+
+    public function test_a_paid_payment_without_the_selected_cost_contribution_does_not_complete_the_donation(): void
+    {
+        $donation = Donation::factory()->create([
+            'amount' => '12.50', 'transaction_fee_cents' => 25, 'payment_id' => 'tr_test123',
+        ]);
+        Http::preventStrayRequests();
+        Http::fake([self::PAYMENT_URL => Http::response($this->molliePayment([
+            'status' => 'paid', 'paidAt' => '2026-12-16T10:00:00+00:00',
+        ]))]);
+
+        $this->post(route('api.mollie.webhook'), ['id' => 'tr_test123'])->assertOk();
+
+        $this->assertDatabaseHas('donations', ['id' => $donation->id, 'status' => 'pending']);
+        $this->getJson(route('donations.total'))->assertOk()->assertExactJson(['raisedCents' => 0]);
+    }
+
+    public function test_refunding_a_payment_with_a_cost_contribution_removes_the_donation_from_the_total(): void
+    {
+        $donation = Donation::factory()->completed()->create([
+            'amount' => '12.50', 'transaction_fee_cents' => 25, 'payment_id' => 'tr_test123',
+        ]);
+        Http::preventStrayRequests();
+        Http::fake([self::PAYMENT_URL => Http::response($this->molliePayment([
+            'amount' => ['value' => '12.75', 'currency' => 'EUR'],
+            'amountRefunded' => ['value' => '12.75', 'currency' => 'EUR'],
+            'status' => 'paid', 'paidAt' => '2026-12-16T10:00:00+00:00',
+        ]))]);
+
+        $this->post(route('api.mollie.webhook'), ['id' => 'tr_test123'])->assertOk();
+
+        $this->assertDatabaseHas('donations', ['id' => $donation->id, 'status' => 'refunded', 'transaction_fee_cents' => 25]);
+        $this->getJson(route('donations.total'))->assertOk()->assertExactJson(['raisedCents' => 0]);
     }
 
     /** @return array<string, array{array<string, mixed>}> */
@@ -304,11 +399,35 @@ class DonationPaymentTest extends TestCase
         ]))]);
 
         $this->get(URL::signedRoute('donations.return', ['donation' => $donation], absolute: false))->assertOk()
-            ->assertViewHas('pageData.page.donationResult', ['status' => 'completed', 'amountCents' => 1250])
+            ->assertViewHas('pageData.page.donationResult', [
+                'status' => 'completed', 'amountCents' => 1250, 'transactionFeeCents' => 0, 'totalAmountCents' => 1250,
+            ])
             ->assertViewHas('pageData.event.fundraising.raisedCents', 1250)
             ->assertHeader('Cache-Control', 'no-store, private');
 
         $this->assertSame('completed', $donation->fresh()->status);
+    }
+
+    public function test_the_return_page_separates_the_donation_and_cost_contribution_after_confirming_the_full_payment(): void
+    {
+        $donation = Donation::factory()->create([
+            'amount' => '12.50', 'transaction_fee_cents' => 25, 'payment_id' => 'tr_test123',
+        ]);
+        Http::preventStrayRequests();
+        Http::fake([self::PAYMENT_URL => Http::response($this->molliePayment([
+            'amount' => ['value' => '12.75', 'currency' => 'EUR'],
+            'status' => 'paid', 'paidAt' => '2026-12-16T10:00:00+00:00',
+        ]))]);
+
+        $this->get(URL::signedRoute('donations.return', ['donation' => $donation], absolute: false))->assertOk()
+            ->assertViewHas('pageData.page.donationResult', [
+                'status' => 'completed', 'amountCents' => 1250, 'transactionFeeCents' => 25, 'totalAmountCents' => 1275,
+            ])
+            ->assertViewHas('pageData.event.fundraising.raisedCents', 1250);
+
+        $this->assertDatabaseHas('donations', [
+            'id' => $donation->id, 'status' => 'completed', 'amount' => '12.50', 'transaction_fee_cents' => 25,
+        ]);
     }
 
     public function test_the_return_page_stays_available_and_pending_when_mollie_cannot_be_reached(): void
@@ -319,7 +438,9 @@ class DonationPaymentTest extends TestCase
         Http::fake([self::PAYMENT_URL => Http::response(['status' => 503, 'title' => 'Service Unavailable'], 503)]);
 
         $this->get(URL::signedRoute('donations.return', ['donation' => $donation], absolute: false))->assertOk()
-            ->assertViewHas('pageData.page.donationResult', ['status' => 'pending', 'amountCents' => 1250]);
+            ->assertViewHas('pageData.page.donationResult', [
+                'status' => 'pending', 'amountCents' => 1250, 'transactionFeeCents' => 0, 'totalAmountCents' => 1250,
+            ]);
 
         Exceptions::assertReported(ServiceUnavailableException::class);
     }

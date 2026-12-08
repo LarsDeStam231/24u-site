@@ -306,6 +306,41 @@ class AccountContentTest extends TestCase
         Storage::disk('public')->assertMissing($secondLogo);
     }
 
+    /** @return array<string, array{?string, string, ?string}> */
+    public static function sponsorWebsiteChanges(): array
+    {
+        return [
+            'adding a website' => [null, 'https://sponsor.example', 'https://sponsor.example'],
+            'changing a website' => ['https://sponsor.example/oud', 'https://sponsor.example/nieuw', 'https://sponsor.example/nieuw'],
+            'removing a website' => ['https://sponsor.example', '', null],
+        ];
+    }
+
+    #[DataProvider('sponsorWebsiteChanges')]
+    public function test_updating_a_sponsor_website_preserves_its_uploaded_logo(?string $currentWebsite, string $website, ?string $expectedWebsite): void
+    {
+        Storage::fake('public');
+        $organization = User::factory()->approved()->create(['role' => 'organisatie']);
+        $logoPath = $this->fakeLogo('logo.png')->store('sponsors', 'public');
+        $logoUrl = Storage::disk('public')->url($logoPath);
+        $sponsor = Sponsor::factory()->create(['logo_path' => $logoPath, 'website_url' => $currentWebsite]);
+
+        $response = $this->actingAs($organization)->post(route('account.content.sponsors.update', $sponsor), [
+            '_method' => 'PATCH', 'companyName' => $sponsor->company_name, 'sponsorshipType' => 'gold',
+            'companyType' => $sponsor->company_type, 'websiteUrl' => $website,
+        ], ['Accept' => 'application/json']);
+
+        $response->assertOk()->assertJsonPath('sponsor.websiteUrl', $expectedWebsite)
+            ->assertJsonPath('sponsor.logoUrl', $logoUrl);
+        $this->assertDatabaseHas('sponsor', [
+            'id' => $sponsor->id, 'website_url' => $expectedWebsite, 'logo_path' => $logoPath,
+        ]);
+        Storage::disk('public')->assertExists($logoPath);
+        $this->get('/sponsoren')->assertOk()
+            ->assertViewHas('pageData.event.sponsorTiers.0.sponsors.0.logo', $logoUrl)
+            ->assertViewHas('pageData.event.sponsorTiers.0.sponsors.0.url', $expectedWebsite);
+    }
+
     public function test_deleting_a_sponsor_removes_its_logo_and_non_images_are_rejected(): void
     {
         Storage::fake('public');

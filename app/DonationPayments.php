@@ -34,7 +34,7 @@ class DonationPayments
     {
         $baseUrl = rtrim(config('app.url'), '/');
         $payload = [
-            'amount' => ['currency' => 'EUR', 'value' => $donation->amount],
+            'amount' => ['currency' => 'EUR', 'value' => $donation->totalAmount()],
             'description' => 'Donatie '.config('event.event.name'),
             'redirectUrl' => $baseUrl.URL::signedRoute('donations.return', ['donation' => $donation], absolute: false),
             'locale' => 'nl_NL',
@@ -74,7 +74,7 @@ class DonationPayments
                 return null;
             }
 
-            if ($payment->amount->currency !== 'EUR' || $payment->amount->value !== $donation->amount) {
+            if ($payment->amount->currency !== 'EUR' || $payment->amount->value !== $donation->totalAmount()) {
                 Log::warning('Mollie payment amount does not match the donation.', ['donation_id' => $donation->id]);
 
                 return $donation;

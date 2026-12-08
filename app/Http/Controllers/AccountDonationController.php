@@ -26,7 +26,9 @@ class AccountDonationController extends Controller
             ->withQueryString();
         $donations->through(fn (Donation $donation): array => [
             'id' => $donation->id,
-            'amountCents' => (int) round((float) $donation->amount * 100),
+            'amountCents' => $donation->amountCents(),
+            'transactionFeeCents' => $donation->transaction_fee_cents,
+            'totalAmountCents' => $donation->totalAmountCents(),
             'status' => $donation->status,
             'paymentMethod' => $donation->payment_method,
             'anonymous' => $donation->is_anonymous,
@@ -36,10 +38,15 @@ class AccountDonationController extends Controller
             'createdAt' => $donation->created_at?->toIso8601String(),
         ]);
 
+        $completedCents = Donation::completedAmountCents();
+        $completedFeeCents = (int) Donation::query()->where('status', 'completed')->sum('transaction_fee_cents');
+
         return response()->json([
             ...$donations->toArray(),
             'totals' => [
-                'completedCents' => Donation::completedAmountCents(),
+                'completedCents' => $completedCents,
+                'completedFeeCents' => $completedFeeCents,
+                'completedPaymentCents' => $completedCents + $completedFeeCents,
                 'completedCount' => Donation::query()->where('status', 'completed')->count(),
             ],
         ])->header('Cache-Control', 'no-store');

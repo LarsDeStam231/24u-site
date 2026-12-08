@@ -962,7 +962,7 @@
         font-size: 0.8rem;
     }
 
-    .donation-page .donation-checkout-total strong {
+    .donation-page .donation-checkout-total dd {
         color: var(--event-ink);
         font-size: 1.75rem;
         font-weight: 700;
@@ -1702,21 +1702,9 @@
         object-fit: contain;
     }
 
-    .sponsor-slot--linked {
-        grid-template-rows: minmax(0, 1fr) auto;
-        gap: 0.3rem;
-    }
-
     .sponsor-slot--linked:hover, .sponsor-slot--linked:focus-visible {
         border-color: currentColor;
         background: #f1f5f9;
-    }
-
-    .sponsor-website-link {
-        font-size: 0.65rem;
-        font-weight: 600;
-        text-decoration: underline;
-        text-underline-offset: 0.15em;
     }
 
     .sponsor-slot--empty {

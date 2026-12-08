@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { compileScript, compileTemplate, parse } from '@vue/compiler-sfc';
-import { createRenderer, createSSRApp, h, nextTick } from 'vue';
+import { createRenderer, createSSRApp, h, nextTick, reactive } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import axios from 'axios';
 
@@ -341,6 +341,7 @@ test('the donation card links to the on-site form once online payments are avail
 });
 
 function donationForm(t, post, props = {}) {
+    browser(t, () => response(0));
     const originalPost = axios.post;
     const previousWindow = globalThis.window;
     const visited = [];
@@ -348,7 +349,7 @@ function donationForm(t, post, props = {}) {
     globalThis.window = { location: { assign: url => visited.push(url) } };
     after(t, () => { axios.post = originalPost; globalThis.window = previousWindow; });
     const { root } = mount(t, DonationForm, {
-        endpoint: '/doneren', foundation: { name: 'Wensstichting Drenthe' }, limits: { minCents: 100, maxCents: 500000 }, ...props,
+        endpoint: '/doneren', foundation: { name: 'Wensstichting Drenthe' }, limits: { minCents: 100, maxCents: 500000, transactionFeeCents: 25 }, ...props,
     });
     const submit = () => descendants(root, element => element.type === 'form')[0].props.onSubmit({ preventDefault() {} });
 
@@ -368,8 +369,92 @@ test('the donation form sends the chosen amount in cents and continues to the ch
 
     assert.match(text(root), /Steun de actie van Sam/);
     assert.equal(descendants(root, element => element.props.id === 'donation-student').length, 0);
-    assert.deepEqual(sent, [{ url: '/doneren', payload: { amountCents: 2500, name: '', email: '', anonymous: false, student: 'b'.repeat(64) } }]);
+    assert.deepEqual(sent, [{ url: '/doneren', payload: { amountCents: 2500, name: '', email: '', anonymous: false, coverTransactionCosts: true, student: 'b'.repeat(64) } }]);
     assert.deepEqual(visited, ['https://www.mollie.com/checkout/test']);
+});
+
+test('the optional 25 cent contribution starts checked and changes the total without changing the donation', async (t) => {
+    const { root } = donationForm(t, async () => {});
+    const checkbox = field(root, 'Ik betaal');
+    const total = () => text(withClass(root, 'donation-checkout-total')[0]);
+    const payButton = () => descendants(root, element => element.type === 'button' && element.props.type === 'submit')[0];
+
+    assert.equal(checkbox.checked, true);
+    assert.match(text(root), /Ik betaal €\s*0,25 extra voor de iDEAL-kosten/);
+    assert.match(total(), /Totaal te betalen€\s*10,25/);
+    assert.match(text(payButton()), /Betaal €\s*10,25/);
+
+    checkbox.props['onUpdate:modelValue'](false);
+    await nextTick();
+
+    assert.equal(checkbox.checked, false);
+    assert.match(total(), /Totaal te betalen€\s*10$/);
+    assert.match(text(root), /Vrijwillige kostenbijdrage€\s*0/);
+
+    field(root, 'Of vul zelf een bedrag in').props['onUpdate:modelValue']('1');
+    checkbox.props['onUpdate:modelValue'](true);
+    await nextTick();
+
+    assert.match(total(), /Totaal te betalen€\s*1,25/);
+    assert.match(text(payButton()), /Betaal €\s*1,25/);
+});
+
+test('opting out allows a one euro donation and remains opted out after a failed payment attempt and retry', async (t) => {
+    const sent = [];
+    const { root, visited, submit } = donationForm(t, async (url, payload) => {
+        sent.push(payload);
+        if (sent.length === 1) throw { response: { status: 502, data: { message: 'Probeer het opnieuw.' } } };
+        return { data: { checkoutUrl: 'https://www.mollie.com/checkout/one-euro' } };
+    });
+    field(root, 'Of vul zelf een bedrag in').props['onUpdate:modelValue']('1,00');
+    field(root, 'Ik betaal').props['onUpdate:modelValue'](false);
+    await nextTick();
+    await submit();
+    await nextTick();
+
+    assert.equal(field(root, 'Ik betaal').checked, false);
+    assert.equal(field(root, 'Of vul zelf een bedrag in').value, '1,00');
+    assert.match(text(root), /Probeer het opnieuw/);
+    assert.match(text(withClass(root, 'donation-checkout-total')[0]), /€\s*1$/);
+    await submit();
+
+    assert.deepEqual(sent.map(payload => ({ amountCents: payload.amountCents, coverTransactionCosts: payload.coverTransactionCosts })), [
+        { amountCents: 100, coverTransactionCosts: false }, { amountCents: 100, coverTransactionCosts: false },
+    ]);
+    assert.deepEqual(visited, ['https://www.mollie.com/checkout/one-euro']);
+});
+
+for (const amount of ['0.75', '0.99', '0.999', '1.005', '-1', '5000.01', 'geen bedrag']) {
+    test(`invalid donation amount ${JSON.stringify(amount)} cannot be submitted even with the cost contribution`, async (t) => {
+        let requests = 0;
+        const { root, submit } = donationForm(t, async () => { requests++; });
+        field(root, 'Of vul zelf een bedrag in').props['onUpdate:modelValue'](amount);
+        await nextTick();
+        await submit();
+
+        assert.equal(requests, 0);
+        assert.equal(descendants(root, element => element.type === 'button' && element.props.type === 'submit')[0].props.disabled, true);
+        assert.equal(field(root, 'Of vul zelf een bedrag in').value, amount);
+        assert.match(text(withClass(root, 'donation-checkout-total')[0]), /—/);
+        assert.match(text(root), /tussen €\s*1 en €\s*5\.000/);
+    });
+}
+
+test('starting a payment locks the cost choice and ignores a second submit', async (t) => {
+    let finish;
+    let requests = 0;
+    const { root, submit } = donationForm(t, () => {
+        requests++;
+        return new Promise(resolve => { finish = resolve; });
+    });
+    const pending = submit();
+    await nextTick();
+    await submit();
+
+    assert.equal(field(root, 'Ik betaal').props.disabled, true);
+    assert.equal(requests, 1);
+    finish({ data: { checkoutUrl: 'https://www.mollie.com/checkout/test' } });
+    await pending;
 });
 
 test('the donation form shows server errors and lets the donor try again', async (t) => {
@@ -407,7 +492,7 @@ test('a donor can choose any registered student by full name and the form submit
     assert.match(text(root), /algemene totaal/);
     await submit();
 
-    assert.deepEqual(sent, [{ amountCents: 1000, name: 'Dana Donateur', email: 'dana@example.com', anonymous: true, studentId: 6 }]);
+    assert.deepEqual(sent, [{ amountCents: 1000, name: 'Dana Donateur', email: 'dana@example.com', anonymous: true, coverTransactionCosts: true, studentId: 6 }]);
 });
 
 test('clearing a student selection submits a general donation rather than the previous student', async (t) => {
@@ -520,7 +605,7 @@ test('student names in the ranking and the sponsorship selector are escaped as t
         endpoint: '/donations/students/top', students: [{ id: 7, name, rank: 1, raisedCents: 2500 }],
     }) }));
     const form = await renderToString(createSSRApp({ render: () => h(DonationForm, {
-        endpoint: '/doneren', foundation: { name: 'Wensstichting Drenthe' }, limits: { minCents: 100, maxCents: 500000 },
+        endpoint: '/doneren', foundation: { name: 'Wensstichting Drenthe' }, limits: { minCents: 100, maxCents: 500000, transactionFeeCents: 25 },
         students: [{ id: 7, name }],
     }) }));
 
@@ -534,7 +619,7 @@ function donationPageData(overrides = {}) {
     return {
         event: {
             name: '24 Uur Live', year: 2026, images: { hero: '/hero.png', foundation: '/foundation.png' },
-            fundraising, challenges, donation: { minCents: 100, maxCents: 500000 },
+            fundraising, challenges, donation: { minCents: 100, maxCents: 500000, transactionFeeCents: 25 },
             foundation: { name: 'Wensstichting Drenthe', url: 'https://example.com', description: 'Samen wensen waarmaken.' },
         },
         page: { name: 'donations', heading: 'Doneren', students: [{ id: 7, name: 'Lisa Jansen' }], studentRanking: initialRanking },
@@ -571,6 +656,19 @@ test('a payment return page does not show or fetch a student ranking', async (t)
     assert.match(text(root), /Bedankt voor je donatie/);
     assert.equal(withClass(root, 'student-ranking').length, 0);
     assert.deepEqual(flow.requests.map(request => request.url), ['/donations/total']);
+});
+
+test('the payment confirmation separates the donated amount from the optional fee and full payment', async (t) => {
+    browser(t, () => response(1000));
+    const data = donationPageData();
+    data.page.donationResult = { status: 'completed', amountCents: 1000, transactionFeeCents: 25, totalAmountCents: 1025 };
+    const { root } = mount(t, DonationPage, data);
+    await flushUpdates();
+    const confirmation = withClass(root, 'donation-result')[0];
+
+    assert.match(text(confirmation), /betaling van €\s*10,25 is ontvangen/);
+    assert.match(text(confirmation), /Donatie€\s*10Vrijwillige kostenbijdrage€\s*0,25Totaalbedrag€\s*10,25/);
+    assert.match(text(confirmation), /kostenbijdrage niet/);
 });
 
 test('challenge filters and the next milestone update when the polled total changes', async (t) => {
@@ -801,13 +899,14 @@ test('a rejected delete does not clear the item that is being edited', async (t)
 test('sponsor editing sends the selected tier, organization type and website', async (t) => {
     browser(t, () => response(0));
     const requests = contentApi(t, {
-        program: [], challenges: [], sponsors: [{ id: 3, companyName: 'Sponsor A', sponsorshipType: 'gold', companyType: '', websiteUrl: 'https://sponsor.example/oud' }],
+        program: [], challenges: [], sponsors: [{ id: 3, companyName: 'Sponsor A', sponsorshipType: 'gold', companyType: '', websiteUrl: 'https://sponsor.example/oud', logoUrl: '/storage/sponsors/logo.png' }],
     });
     const { root } = mount(t, ContentManagement, { endpoints: managementEndpoints, canManageChallengeLadder: false });
     await flushUpdates();
     await clickButton(root, 'Sponsoren');
     await clickButton(root, 'Aanpassen');
     assert.equal(field(root, 'Website (optioneel)').value, 'https://sponsor.example/oud');
+    assert.equal(descendants(root, element => element.type === 'img' && element.props.src === '/storage/sponsors/logo.png').length, 2);
     field(root, 'Sponsorniveau').props['onUpdate:modelValue']('silver');
     field(root, 'Type organisatie').props['onUpdate:modelValue']('Horeca');
     field(root, 'Website (optioneel)').props['onUpdate:modelValue']('https://sponsor.example/nieuw');
@@ -821,6 +920,7 @@ test('sponsor editing sends the selected tier, organization type and website', a
         companyName: 'Sponsor A', sponsorshipType: 'silver', companyType: 'Horeca',
         websiteUrl: 'https://sponsor.example/nieuw', _method: 'PATCH',
     });
+    assert.equal(descendants(root, element => element.type === 'img' && element.props.src === '/storage/sponsors/logo.png').length, 1);
 });
 
 test('sponsor creation sends a website and clearing a saved website sends an empty value', async (t) => {
@@ -861,15 +961,41 @@ test('sponsors with a website have clear safe external links with or without a l
 
     assert.deepEqual(links.map(link => link.props.href), ['https://logo.example', 'http://naam.example']);
     for (const link of links) {
-        assert.match(text(link), /Bezoek website/);
         assert.equal(link.props.target, '_blank');
         assert.equal(link.props.rel, 'noopener noreferrer');
         assert.match(link.props['aria-label'], /opent in nieuw tabblad/);
     }
     assert.equal(descendants(links[0], element => element.type === 'img')[0].props.src, '/logo.png');
+    assert.equal(text(links[0]), '');
     assert.match(text(links[1]), /Zonder logo/);
     assert.match(text(root), /Zonder website/);
     assert.equal(descendants(root, element => element.type === 'span' && text(element) === 'Zonder website').some(element => element.props.href), false);
+});
+
+test('adding or removing a sponsor website keeps the logo instead of replacing it with link text', async (t) => {
+    const tier = reactive({
+        id: 'gold', name: 'Goud', price: 'Meer dan € 100',
+        sponsors: [{ name: 'Sponsor A', logo: '/storage/sponsors/logo.png', url: null }],
+    });
+    const { root } = mount(t, SponsorTier, { tier });
+    assert.equal(descendants(root, element => element.type === 'a').length, 0);
+
+    tier.sponsors[0].url = 'https://sponsor.example';
+    await nextTick();
+
+    const link = descendants(root, element => element.type === 'a')[0];
+    assert.equal(link.props.href, 'https://sponsor.example');
+    const images = descendants(link, element => element.type === 'img');
+    assert.equal(images.length, 1);
+    assert.equal(images[0].props.src, '/storage/sponsors/logo.png');
+    assert.equal(images[0].props.alt, 'Sponsor A');
+    assert.equal(text(link), '');
+
+    tier.sponsors[0].url = null;
+    await nextTick();
+
+    assert.equal(descendants(root, element => element.type === 'a').length, 0);
+    assert.equal(descendants(root, element => element.type === 'img')[0].props.src, '/storage/sponsors/logo.png');
 });
 
 test('public share QR cards have downloads and the correct safe navigation links', (t) => {
@@ -1119,8 +1245,8 @@ test('the donations tab is admin-only and lists donations with totals and a stat
     axios.get = async (url, config) => {
         requests.push({ url, params: config.params });
         return { data: {
-            data: [{ id: 7, amountCents: 1250, status: 'completed', paymentMethod: 'ideal', anonymous: true, donorName: 'Dana Donateur', donorEmail: 'dana@example.com', studentName: 'Sam Student', createdAt: '2026-11-20T12:00:00+00:00' }],
-            totals: { completedCents: 1250, completedCount: 1 }, prev_page_url: null, next_page_url: '/account/donaties?page=2',
+            data: [{ id: 7, amountCents: 1250, transactionFeeCents: 25, totalAmountCents: 1275, status: 'completed', paymentMethod: 'ideal', anonymous: true, donorName: 'Dana Donateur', donorEmail: 'dana@example.com', studentName: 'Sam Student', createdAt: '2026-11-20T12:00:00+00:00' }],
+            totals: { completedCents: 1250, completedFeeCents: 25, completedPaymentCents: 1275, completedCount: 1 }, prev_page_url: null, next_page_url: '/account/donaties?page=2',
         } };
     };
     after(t, () => { axios.get = originalGet; });
@@ -1134,7 +1260,11 @@ test('the donations tab is admin-only and lists donations with totals and a stat
     await flushUpdates();
 
     assert.deepEqual(requests, [{ url: '/account/donaties', params: {} }]);
-    assert.match(text(root), /Totaal betaald€\s12,50/);
+    assert.match(text(root), /Totaal donaties€\s*12,50/);
+    assert.match(text(root), /Kostenbijdragen€\s*0,25/);
+    assert.match(text(root), /Totaal betaald€\s*12,75/);
+    assert.match(text(root), /Betaalbedrag€\s*12,75/);
+    assert.match(text(root), /Kostenbijdrage€\s*0,25/);
     assert.match(text(root), /Dana Donateur \(anoniem op de site\)/);
     assert.match(text(root), /dana@example\.com/);
     assert.match(text(root), /Sam Student/);
@@ -1252,9 +1382,19 @@ const studentThemes = {
     orange: { label: 'Oranje', accent: '#f97316', tint: '#fff7ed' },
     amber: { label: 'Amber', accent: '#f59e0b', tint: '#fffbeb' },
     yellow: { label: 'Geel', accent: '#facc15', tint: '#fefce8' },
+    lime: { label: 'Limoen', accent: '#84cc16', tint: '#f7fee7' },
     green: { label: 'Groen', accent: '#22c55e', tint: '#f0fdf4' },
+    emerald: { label: 'Smaragd', accent: '#10b981', tint: '#ecfdf5' },
     teal: { label: 'Turquoise', accent: '#14b8a6', tint: '#f0fdfa' },
+    cyan: { label: 'Cyaan', accent: '#06b6d4', tint: '#ecfeff' },
+    sky: { label: 'Hemelsblauw', accent: '#38bdf8', tint: '#f0f9ff' },
     blue: { label: 'Blauw', accent: '#3b82f6', tint: '#eff6ff' },
+    indigo: { label: 'Indigo', accent: '#4f46e5', tint: '#eef2ff' },
+    violet: { label: 'Lavendel', accent: '#a78bfa', tint: '#f5f3ff' },
+    purple: { label: 'Paars', accent: '#a855f7', tint: '#faf5ff' },
+    fuchsia: { label: 'Fuchsia', accent: '#d946ef', tint: '#fdf4ff' },
+    pink: { label: 'Roze', accent: '#f472b6', tint: '#fdf2f8' },
+    slate: { label: 'Leigrijs', accent: '#64748b', tint: '#f1f5f9' },
     white: { label: 'Wit', accent: '#ffffff', tint: '#f8fafc' },
     black: { label: 'Zwart', accent: '#000000', tint: '#f1f5f9' },
 };
@@ -1488,6 +1628,7 @@ test('named colour tiles show the exact HEX value and keep that same colour in t
     const { root } = pageEditor(t, async () => {});
 
     assert.equal(withClass(root, 'student-color-option').length, Object.keys(studentThemes).length);
+    assert.match(text(root), /20 standaardkleuren/);
     assert.doesNotMatch(text(root), /Jouw gekozen kleur/);
     for (const [key, option] of Object.entries(studentThemes)) {
         field(root, option.label).props['onUpdate:modelValue'](key);
