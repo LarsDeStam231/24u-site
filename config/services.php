@@ -32,10 +32,6 @@ return [
         'bot_api_key' => env('DISCORD_BOT_API_KEY'),
     ],
 
-    'donation_feed' => [
-        'api_key' => env('DONATION_FEED_API_KEY'),
-    ],
-
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
