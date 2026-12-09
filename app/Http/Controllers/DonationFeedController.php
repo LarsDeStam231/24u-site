@@ -9,37 +9,31 @@ use Illuminate\Http\JsonResponse;
 class DonationFeedController extends Controller
 {
     /**
-     * The number of completed donations, the total raised and the most recently completed donations.
+     * The current total raised and the amount of the most recently completed donation, both in euros.
      *
      * Meant for external systems such as the event lighting, which poll this endpoint and react
      * when the id of the latest donation changes. The endpoint is public, so it never exposes donor details.
      */
     public function show(FundraisingTotal $total): JsonResponse
     {
-        $recentDonations = Donation::query()->where('status', 'completed')
-            ->with('student:id,name')
+        $latestDonation = Donation::query()->where('status', 'completed')
             ->latest('updated_at')->latest('id')
-            ->limit(10)->get()
-            ->map(fn (Donation $donation): array => $this->donationData($donation))
-            ->all();
+            ->first(['id', 'amount']);
 
         return response()->json([
-            'donationCount' => Donation::query()->where('status', 'completed')->count(),
-            'raisedCents' => $total->currentRaisedCents(),
-            'latestDonation' => $recentDonations[0] ?? null,
-            'recentDonations' => $recentDonations,
+            'raisedEuros' => $this->euros($total->currentRaisedCents()),
+            'latestDonation' => $latestDonation ? [
+                'id' => $latestDonation->id,
+                'amountEuros' => $this->euros($latestDonation->amountCents()),
+            ] : null,
         ])->header('Cache-Control', 'no-store');
     }
 
-    /** @return array{id: int, amountCents: int, studentId: ?int, studentName: ?string, completedAt: ?string} */
-    private function donationData(Donation $donation): array
+    /**
+     * Format cents as euros with exactly two decimals, such as "25.00".
+     */
+    private function euros(int $cents): string
     {
-        return [
-            'id' => $donation->id,
-            'amountCents' => $donation->amountCents(),
-            'studentId' => $donation->student?->id,
-            'studentName' => $donation->student?->name,
-            'completedAt' => $donation->updated_at?->toIso8601String(),
-        ];
+        return number_format($cents / 100, 2, '.', '');
     }
 }
