@@ -17,6 +17,7 @@ const bio = ref(props.studentPage.bio);
 const theme = ref(props.studentPage.theme);
 const customColor = ref(props.studentPage.customColor || props.themes[theme.value]?.accent || '#e11d48');
 const useCustomColor = ref(Boolean(props.studentPage.customColor));
+const minGoalCents = 50000;
 const goalEuro = ref(((props.studentPage.goalCents ?? props.fundraising.goalCents) / 100).toFixed(2));
 const colorChoice = computed({
     get: () => useCustomColor.value ? 'custom' : theme.value,
@@ -38,7 +39,7 @@ const goalCents = computed(() => {
     if (!/^\d+(?:\.\d{1,2})?$/.test(value)) return null;
     const [euros, cents = ''] = value.split('.');
     const amount = Number(euros) * 100 + Number(cents.padEnd(2, '0'));
-    return Number.isSafeInteger(amount) && amount >= 1 && amount <= 4294967295 ? amount : null;
+    return Number.isSafeInteger(amount) && amount >= minGoalCents && amount <= 4294967295 ? amount : null;
 });
 const busy = ref(false);
 const message = ref('');
@@ -66,7 +67,7 @@ async function save() {
         errors.value.customColor = ['Vul een geldige kleurcode in, bijvoorbeeld #3b82f6.'];
     }
     if (goalCents.value === null) {
-        errors.value.goalCents = ['Vul een streefbedrag in tussen € 0,01 en € 42.949.672,95, met maximaal twee decimalen.'];
+        errors.value.goalCents = ['Vul een streefbedrag in tussen € 500,00 en € 42.949.672,95, met maximaal twee decimalen.'];
     }
     if (Object.keys(errors.value).length) return;
     busy.value = true;
@@ -146,8 +147,8 @@ async function save() {
                 </fieldset>
                 <label class="account-field grid gap-2" for="student-goal">
                     Mijn streefbedrag in euro
-                    <input id="student-goal" v-model="goalEuro" type="number" min="0.01" max="42949672.95" step="0.01" inputmode="decimal" class="account-input" required :disabled="busy" :aria-invalid="Boolean(errors.goalCents)" :aria-describedby="errors.goalCents ? 'student-goal-help student-goal-error' : 'student-goal-help'" />
-                    <span id="student-goal-help" class="account-muted">Kies je eigen doel, lager of hoger dan € 500. Dit verandert alleen je streefbedrag, niet je opgehaalde donaties.</span>
+                    <input id="student-goal" v-model="goalEuro" type="number" min="500" max="42949672.95" step="0.01" inputmode="decimal" class="account-input" required :disabled="busy" :aria-invalid="Boolean(errors.goalCents)" :aria-describedby="errors.goalCents ? 'student-goal-help student-goal-error' : 'student-goal-help'" />
+                    <span id="student-goal-help" class="account-muted">Kies je eigen doel van minimaal € 500. Dit verandert alleen je streefbedrag, niet je opgehaalde donaties.</span>
                     <span v-if="errors.goalCents" id="student-goal-error" role="alert" class="text-sm text-red-700">{{ errors.goalCents[0] }}</span>
                 </label>
                 <label class="account-field grid gap-2" for="student-bio">

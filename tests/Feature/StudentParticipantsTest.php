@@ -36,7 +36,7 @@ class StudentParticipantsTest extends TestCase
         $zoe = User::factory()->approved()->create([
             'role' => 'student', 'name' => 'Zoë de Vries', 'bio' => 'Ik maak graag wensen waar.', 'page_theme' => 'purple',
             'email' => 'private-zoe@example.com', 'student_number' => 'private-number', 'donation_token' => str_repeat('z', 64),
-            'page_color' => '#abcd12', 'fundraising_goal_cents' => 25000,
+            'page_color' => '#abcd12', 'fundraising_goal_cents' => 75000,
         ]);
         $lisa = User::factory()->approved()->create(['role' => 'student', 'name' => 'Lisa Jansen', 'donation_token' => null]);
         User::factory()->create(['role' => 'student', 'name' => 'Nog niet goedgekeurd']);
@@ -50,7 +50,7 @@ class StudentParticipantsTest extends TestCase
                 'customColor' => null, 'goalCents' => 50000,
                 'url' => route('students.show', $lisa), 'raisedCents' => 0],
             ['id' => $zoe->id, 'name' => 'Zoë de Vries', 'bio' => 'Ik maak graag wensen waar.', 'theme' => 'purple',
-                'customColor' => '#abcd12', 'goalCents' => 25000,
+                'customColor' => '#abcd12', 'goalCents' => 75000,
                 'url' => route('students.show', $zoe), 'raisedCents' => 2525],
         ];
 

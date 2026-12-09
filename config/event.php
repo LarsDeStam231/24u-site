@@ -24,7 +24,7 @@ return [
             'description' => 'Samen wensen mogelijk maken voor kinderen en gezinnen in Drenthe.',
         ],
         'fundraising' => ['goalCents' => 1000000],
-        'studentFundraising' => ['goalCents' => 50000],
+        'studentFundraising' => ['goalCents' => 50000, 'minGoalCents' => 50000],
         'studentPageThemes' => [
             'rose' => ['label' => 'Framboos', 'accent' => '#e11d48', 'tint' => '#fff1f2'],
             'red' => ['label' => 'Rood', 'accent' => '#ef4444', 'tint' => '#fef2f2'],
