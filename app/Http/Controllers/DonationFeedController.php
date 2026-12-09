@@ -29,8 +29,11 @@ class DonationFeedController extends Controller
         ])->header('Cache-Control', 'no-store');
     }
 
-    private function euros(int $cents): float
+    /**
+     * Format cents as euros with exactly two decimals, such as "25.00".
+     */
+    private function euros(int $cents): string
     {
-        return round($cents / 100, 2);
+        return number_format($cents / 100, 2, '.', '');
     }
 }
