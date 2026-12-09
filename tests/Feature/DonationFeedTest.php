@@ -17,7 +17,7 @@ class DonationFeedTest extends TestCase
         Donation::factory()->create(['amount' => '50.00']);
 
         $this->getJson(route('api.donations.feed'))->assertOk()
-            ->assertExactJson(['raisedCents' => 0, 'latestDonation' => null])
+            ->assertExactJson(['raisedEuros' => 0, 'latestDonation' => null])
             ->assertHeader('Cache-Control', 'no-store, private');
     }
 
@@ -32,7 +32,7 @@ class DonationFeedTest extends TestCase
         Donation::factory()->count(2)->sequence(['status' => 'pending'], ['status' => 'refunded'])->create(['amount' => '99.00']);
 
         $this->getJson(route('api.donations.feed'))->assertOk()
-            ->assertExactJson(['raisedCents' => 3550, 'latestDonation' => ['id' => $latest->id, 'amountCents' => 2550]])
+            ->assertExactJson(['raisedEuros' => 35.5, 'latestDonation' => ['id' => $latest->id, 'amountEuros' => 25.5]])
             ->assertDontSee('private@example.com')->assertDontSee('Piet Pietersen');
     }
 
