@@ -1694,7 +1694,7 @@ test('the editor accepts a typed HEX colour and returning to a preset clears the
     assert.equal(sent[1].theme, 'blue');
 });
 
-for (const value of ['', '0', '-25', '1.005', '42949672.96']) test(`invalid goal ${JSON.stringify(value)} is not rounded or submitted`, async (t) => {
+for (const value of ['', '0', '0.01', '499.99', '-25', '1.005', '42949672.96']) test(`invalid goal ${JSON.stringify(value)} is not rounded or submitted`, async (t) => {
     let calls = 0;
     const { root } = pageEditor(t, async () => { calls++; });
     field(root, 'Mijn streefbedrag in euro').props['onUpdate:modelValue'](value);
@@ -1720,35 +1720,35 @@ test('invalid custom colour input stays visible with an error and is never submi
 });
 
 test('lowering and raising a goal immediately updates the existing account counter without reloading or changing raised donations', async (t) => {
-    browser(t, () => response(30000));
+    browser(t, () => response(60000));
     const originalPatch = axios.patch;
     axios.patch = async (url, payload) => ({ data: { message: 'Je pagina is aangepast.', studentPage: { ...studentPage, ...payload } } });
     after(t, () => { axios.patch = originalPatch; });
     const { root } = mount(t, AccountDashboard, { qr: accountData({
-        studentPage, studentPageThemes: studentThemes, personalFundraising: { goalCents: 50000, raisedCents: 30000 },
+        studentPage, studentPageThemes: studentThemes, personalFundraising: { goalCents: 75000, raisedCents: 60000 },
         endpoints: { ...accountData().endpoints, studentPageUpdate: '/account/pagina' },
     }) });
     await flushUpdates();
     await clickButton(root, 'Pagina aanpassen');
-    field(root, 'Mijn streefbedrag in euro').props['onUpdate:modelValue']('250');
+    field(root, 'Mijn streefbedrag in euro').props['onUpdate:modelValue']('500');
     await nextTick();
     await submit(root);
     await clickButton(root, 'Algemeen');
 
     const counter = withClass(root, 'donation-counter')[0];
-    assert.match(text(counter), /van €\s*250/);
-    assert.match(text(withClass(counter, 'counter-total')[0]), /€\s*300/);
+    assert.match(text(counter), /van €\s*500/);
+    assert.match(text(withClass(counter, 'counter-total')[0]), /€\s*600/);
     assert.match(text(counter), /Doel behaald/);
     assert.equal(descendants(counter, element => element.props.role === 'progressbar')[0].props['aria-valuenow'], 100);
 
     await clickButton(root, 'Pagina aanpassen');
-    field(root, 'Mijn streefbedrag in euro').props['onUpdate:modelValue']('750');
+    field(root, 'Mijn streefbedrag in euro').props['onUpdate:modelValue']('1500');
     await nextTick();
     await submit(root);
     await clickButton(root, 'Algemeen');
 
-    assert.match(text(counter), /van €\s*750/);
-    assert.match(text(withClass(counter, 'counter-total')[0]), /€\s*300/);
+    assert.match(text(counter), /van €\s*1\.500/);
+    assert.match(text(withClass(counter, 'counter-total')[0]), /€\s*600/);
     assert.doesNotMatch(text(counter), /Doel behaald/);
     assert.equal(descendants(counter, element => element.props.role === 'progressbar')[0].props['aria-valuenow'], 40);
 });

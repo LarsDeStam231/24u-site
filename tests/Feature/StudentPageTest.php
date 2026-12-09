@@ -87,7 +87,7 @@ class StudentPageTest extends TestCase
         $colourMessage = 'Kies een van de beschikbare paginakleuren.';
         $bioMessage = 'Schrijf een bio van maximaal 1.000 tekens.';
         $customColourMessage = 'Vul een geldige kleurcode in, bijvoorbeeld #3b82f6.';
-        $goalMessage = 'Vul een streefbedrag in tussen € 0,01 en € 42.949.672,95, met maximaal twee decimalen.';
+        $goalMessage = 'Vul een streefbedrag in tussen € 500,00 en € 42.949.672,95, met maximaal twee decimalen.';
         $valid = ['theme' => 'blue', 'bio' => 'Nieuw verhaal.'];
 
         return [
@@ -103,6 +103,8 @@ class StudentPageTest extends TestCase
             'short custom colour' => [[...$valid, 'customColor' => '#abc'], 'customColor', $customColourMessage],
             'transparent custom colour' => [[...$valid, 'customColor' => '#12345600'], 'customColor', $customColourMessage],
             'array custom colour' => [[...$valid, 'customColor' => ['#123456']], 'customColor', $customColourMessage],
+            'goal below the minimum' => [[...$valid, 'goalCents' => 49999], 'goalCents', $goalMessage],
+            'one cent goal' => [[...$valid, 'goalCents' => 1], 'goalCents', $goalMessage],
             'zero goal' => [[...$valid, 'goalCents' => 0], 'goalCents', $goalMessage],
             'negative goal' => [[...$valid, 'goalCents' => -1], 'goalCents', $goalMessage],
             'fractional cent goal' => [[...$valid, 'goalCents' => 100.5], 'goalCents', $goalMessage],
@@ -194,6 +196,15 @@ class StudentPageTest extends TestCase
             ->assertDontSee($student->bio, false);
     }
 
+    public function test_a_goal_saved_below_the_minimum_is_shown_as_the_minimum(): void
+    {
+        $student = User::factory()->approved()->create(['role' => 'student', 'fundraising_goal_cents' => 1]);
+
+        $this->get(route('students.show', $student))->assertOk()
+            ->assertViewHas('pageData.qr.studentPage.goalCents', 50000)
+            ->assertViewHas('pageData.qr.personalFundraising.goalCents', 50000);
+    }
+
     public function test_a_student_page_is_public_without_qr_activation_and_does_not_create_tokens(): void
     {
         $student = User::factory()->approved()->create(['role' => 'student', 'donation_token' => null]);
@@ -257,31 +268,31 @@ class StudentPageTest extends TestCase
     public function test_students_can_return_to_a_standard_colour_without_resetting_their_goal(): void
     {
         $student = User::factory()->approved()->create([
-            'role' => 'student', 'page_color' => '#abcdef', 'fundraising_goal_cents' => 25000,
+            'role' => 'student', 'page_color' => '#abcdef', 'fundraising_goal_cents' => 75000,
         ]);
 
         $this->actingAs($student)->patchJson(route('account.student-page.update'), [
             'theme' => 'yellow', 'customColor' => null, 'bio' => 'Mijn actie.',
         ])->assertOk()->assertJsonPath('studentPage.customColor', null)
-            ->assertJsonPath('studentPage.theme', 'yellow')->assertJsonPath('studentPage.goalCents', 25000);
+            ->assertJsonPath('studentPage.theme', 'yellow')->assertJsonPath('studentPage.goalCents', 75000);
 
         $this->assertDatabaseHas('users', [
-            'id' => $student->id, 'page_theme' => 'yellow', 'page_color' => null, 'fundraising_goal_cents' => 25000,
+            'id' => $student->id, 'page_theme' => 'yellow', 'page_color' => null, 'fundraising_goal_cents' => 75000,
         ]);
     }
 
     public function test_saving_a_bio_with_an_older_payload_preserves_the_saved_colour_and_goal(): void
     {
         $student = User::factory()->approved()->create([
-            'role' => 'student', 'page_color' => '#abcdef', 'fundraising_goal_cents' => 25000,
+            'role' => 'student', 'page_color' => '#abcdef', 'fundraising_goal_cents' => 75000,
         ]);
 
         $this->actingAs($student)->patchJson(route('account.student-page.update'), [
             'theme' => 'rose', 'bio' => 'Nieuw verhaal.',
-        ])->assertOk()->assertJsonPath('studentPage.customColor', '#abcdef')->assertJsonPath('studentPage.goalCents', 25000);
+        ])->assertOk()->assertJsonPath('studentPage.customColor', '#abcdef')->assertJsonPath('studentPage.goalCents', 75000);
 
         $this->assertDatabaseHas('users', [
-            'id' => $student->id, 'page_color' => '#abcdef', 'fundraising_goal_cents' => 25000, 'bio' => 'Nieuw verhaal.',
+            'id' => $student->id, 'page_color' => '#abcdef', 'fundraising_goal_cents' => 75000, 'bio' => 'Nieuw verhaal.',
         ]);
     }
 

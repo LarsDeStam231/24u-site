@@ -73,9 +73,15 @@ class User extends Authenticatable implements HasPasskeys
         return $this->registration_status === 'approved';
     }
 
+    /**
+     * The student's personal goal, never lower than the event minimum, so goals saved before the minimum existed still count as at least that amount.
+     */
     public function fundraisingGoalCents(): int
     {
-        return $this->fundraising_goal_cents ?? (int) config('event.event.studentFundraising.goalCents');
+        return max(
+            $this->fundraising_goal_cents ?? (int) config('event.event.studentFundraising.goalCents'),
+            (int) config('event.event.studentFundraising.minGoalCents'),
+        );
     }
 
     /** @param Builder<User> $query */

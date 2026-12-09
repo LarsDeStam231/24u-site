@@ -113,7 +113,7 @@ class PersonalDonationTotalTest extends TestCase
     /** @return array<string, array{int}> */
     public static function personalGoals(): array
     {
-        return ['minimum' => [1], 'below default' => [25000], 'above default with cents' => [75025], 'maximum' => [4294967295]];
+        return ['minimum' => [50000], 'above default with cents' => [75025], 'maximum' => [4294967295]];
     }
 
     #[DataProvider('personalGoals')]
