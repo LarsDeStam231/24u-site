@@ -17,28 +17,22 @@ class DonationFeedTest extends TestCase
         Donation::factory()->create(['amount' => '50.00']);
 
         $this->getJson(route('api.donations.feed'))->assertOk()
-            ->assertExactJson(['donationCount' => 0, 'raisedCents' => 0, 'latestDonation' => null, 'recentDonations' => []])
+            ->assertExactJson(['raisedCents' => 0, 'latestDonation' => null])
             ->assertHeader('Cache-Control', 'no-store, private');
     }
 
-    public function test_feed_reports_the_count_total_and_the_most_recently_completed_donation(): void
+    public function test_feed_reports_the_total_and_the_amount_of_the_latest_donation(): void
     {
         $student = User::factory()->approved()->create(['role' => 'student', 'name' => 'Lisa Jansen']);
         $donor = Donor::factory()->create(['name' => 'Piet Pietersen', 'email' => 'private@example.com']);
         $this->travel(-10)->minutes();
-        $older = Donation::factory()->for($donor)->completed()->create(['amount' => '10.00']);
+        Donation::factory()->for($donor)->completed()->create(['amount' => '10.00']);
         $this->travelBack();
         $latest = Donation::factory()->for($donor)->for($student, 'student')->completed()->create(['amount' => '25.50']);
         Donation::factory()->count(2)->sequence(['status' => 'pending'], ['status' => 'refunded'])->create(['amount' => '99.00']);
 
         $this->getJson(route('api.donations.feed'))->assertOk()
-            ->assertJsonPath('donationCount', 2)
-            ->assertJsonPath('raisedCents', 3550)
-            ->assertJsonPath('latestDonation', [
-                'id' => $latest->id, 'amountCents' => 2550, 'studentId' => $student->id, 'studentName' => 'Lisa Jansen',
-                'completedAt' => $latest->updated_at->toIso8601String(),
-            ])
-            ->assertJsonPath('recentDonations.*.id', [$latest->id, $older->id])
+            ->assertExactJson(['raisedCents' => 3550, 'latestDonation' => ['id' => $latest->id, 'amountCents' => 2550]])
             ->assertDontSee('private@example.com')->assertDontSee('Piet Pietersen');
     }
 
