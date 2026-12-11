@@ -155,7 +155,7 @@ async function save() {
                     Over mij en mijn actie
                     <textarea id="student-bio" v-model="bio" rows="8" maxlength="100" class="account-input resize-y" placeholder="Wie ben je? Waarom doe je mee en waarom vind je dit goede doel belangrijk?" :disabled="busy" :aria-invalid="Boolean(errors.bio)" aria-describedby="student-bio-help student-bio-count" />
                     <span id="student-bio-help" class="account-muted">Vertel je verhaal in je eigen woorden. Deze tekst is openbaar: deel geen privégegevens.</span>
-                    <span id="student-bio-count" class="text-right text-xs text-slate-500">{{ Array.from(bio || '').length }} / 1.000 tekens</span>
+                    <span id="student-bio-count" class="text-right text-xs text-slate-500">{{ Array.from(bio || '').length }} / 100 tekens</span>
                     <span v-if="errors.bio" role="alert" class="text-sm text-red-700">{{ errors.bio[0] }}</span>
                 </label>
                 <div class="flex flex-wrap gap-3">
