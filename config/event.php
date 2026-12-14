@@ -138,6 +138,10 @@ return [
             'route' => 'donations.index', 'label' => 'Doneren', 'heading' => 'Help wensen mogelijk maken.',
             'description' => 'Steun Wensstichting Drenthe. Doneer en help bijzondere wensen mogelijk maken.',
         ],
+        'donation-wall' => [
+            'route' => 'donations.public.index', 'label' => 'Donaties', 'heading' => 'Samen maken we wensen waar.',
+            'description' => 'Bekijk alle openbare donaties en de persoonlijke berichten van onze donateurs voor Wensstichting Drenthe.',
+        ],
         'participants' => [
             'route' => 'participants.index', 'label' => 'Deelnemers', 'heading' => 'Ontmoet onze deelnemers.',
             'description' => 'Ontmoet de studenten achter onze actie. Bekijk de top 5, lees hun verhaal en help jouw favoriete deelnemer het donatiedoel te behalen.',

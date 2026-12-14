@@ -32,8 +32,9 @@ class AccountDonationController extends Controller
             'status' => $donation->status,
             'paymentMethod' => $donation->payment_method,
             'anonymous' => $donation->is_anonymous,
-            'donorName' => $donation->donor->name,
+            'donorName' => $donation->donor_name ?? $donation->donor->name,
             'donorEmail' => $donation->donor->email,
+            'message' => $donation->message,
             'studentName' => $donation->student?->name,
             'createdAt' => $donation->created_at?->toIso8601String(),
         ]);

@@ -81,6 +81,7 @@ onMounted(() => load());
                         <div><dt>E-mailadres</dt><dd class="break-all">{{ donation.donorEmail }}</dd></div>
                         <div><dt>Betaalmethode</dt><dd>{{ donation.paymentMethod || 'Onbekend' }}</dd></div>
                         <div><dt>Via student</dt><dd>{{ donation.studentName || '—' }}</dd></div>
+                        <div v-if="donation.message" class="sm:col-span-2"><dt>Bericht</dt><dd class="whitespace-pre-wrap">{{ donation.message }}</dd></div>
                     </dl>
                 </article>
             </div>
