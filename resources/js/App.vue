@@ -4,6 +4,8 @@ import MainLayout from './layouts/MainLayout.vue';
 import HomePage from './pages/HomePage.vue';
 import LivestreamPage from './pages/LivestreamPage.vue';
 import DonationPage from './pages/DonationPage.vue';
+import PublicDonationsPage from './pages/PublicDonationsPage.vue';
+import PublicDonationFeed from './components/home/PublicDonationFeed.vue';
 import ParticipantsPage from './pages/ParticipantsPage.vue';
 import ChallengesPage from './pages/ChallengesPage.vue';
 import ProgramPage from './pages/ProgramPage.vue';
@@ -35,6 +37,7 @@ const pages = {
     home: HomePage,
     livestream: LivestreamPage,
     donations: DonationPage,
+    'donation-wall': PublicDonationsPage,
     participants: ParticipantsPage,
     challenges: ChallengesPage,
     program: ProgramPage,
@@ -48,7 +51,8 @@ const pages = {
 </script>
 
 <template>
-    <MainLayout :event="event" :navigation="navigation" :account-navigation="accountLinks" :socials="socials" :links="links" :current-route="currentRoute">
+    <PublicDonationFeed v-if="page.name === 'donation-overlay'" :endpoint="links.publicDonationFeed" overlay />
+    <MainLayout v-else :event="event" :navigation="navigation" :account-navigation="accountLinks" :socials="socials" :links="links" :current-route="currentRoute">
         <component :is="pages[page.name]" :event="event" :page="page" :links="links" v-bind="page.name === 'qr' ? { qr } : {}" v-on="page.name === 'qr' ? { authenticated: showAccountNavigation } : {}" />
     </MainLayout>
 </template>

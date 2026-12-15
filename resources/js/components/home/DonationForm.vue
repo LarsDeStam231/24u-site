@@ -20,6 +20,7 @@ const presetCents = ref(1000);
 const customAmount = ref('');
 const name = ref('');
 const email = ref('');
+const message = ref('');
 const anonymous = ref(false);
 const coverTransactionCosts = ref(true);
 const studentId = ref('');
@@ -57,6 +58,7 @@ async function donate() {
     try {
         const response = await axios.post(props.endpoint, {
             amountCents: amountCents.value, name: name.value, email: email.value,
+            message: message.value,
             anonymous: anonymous.value,
             coverTransactionCosts: coverTransactionCosts.value,
             ...(props.studentToken ? { student: props.studentToken } : { studentId: props.fixedStudentId || studentId.value || null }),
@@ -130,10 +132,27 @@ async function donate() {
                     </label>
                 </div>
             </fieldset>
-            <label class="donation-anonymous flex items-center gap-3" for="donation-anonymous">
-                <input id="donation-anonymous" v-model="anonymous" name="anonymous" type="checkbox" :disabled="busy" />
-                Anoniem doneren: toon mijn naam niet
-            </label>
+            <div class="grid gap-2">
+                <label class="grid gap-2 font-bold" for="donation-message">
+                    <span class="flex flex-wrap items-center justify-between gap-2">
+                        <span>Bericht voor de actie</span>
+                        <span class="donation-optional">Optioneel</span>
+                    </span>
+                    <textarea id="donation-message" v-model="message" name="message" rows="4" maxlength="500" placeholder="Een aanmoediging, bedankje of groet…" :disabled="busy" :aria-invalid="Boolean(errors.message)" :aria-describedby="errors.message ? 'donation-message-help donation-message-error' : 'donation-message-help'" :class="[inputClass, 'resize-y']"></textarea>
+                </label>
+                <div class="flex flex-wrap justify-between gap-2">
+                    <p id="donation-message-help" class="donation-note min-w-0 flex-1">Bij een openbare donatie verschijnen je naam, bedrag en bericht na betaling op de site en kunnen ze in de livestream worden getoond. Deel geen privégegevens in je bericht.</p>
+                    <span class="donation-note shrink-0 tabular-nums">{{ message.length }}/500</span>
+                </div>
+                <p v-if="errors.message" id="donation-message-error" role="alert" class="form-error">{{ errors.message[0] }}</p>
+            </div>
+            <div class="grid gap-2">
+                <label class="donation-anonymous flex items-center gap-3" for="donation-anonymous">
+                    <input id="donation-anonymous" v-model="anonymous" name="anonymous" type="checkbox" :disabled="busy" />
+                    Anoniem doneren: houd mijn donatie en bericht privé
+                </label>
+                <p class="donation-note">{{ anonymous ? 'Je naam, bedrag en bericht verschijnen niet op de openbare donatiepagina of in de livestream-overlay. De organisatie kan je donatie wel inzien.' : 'Je e-mailadres en betaalgegevens blijven privé. Alleen je naam, donatiebedrag en eventuele bericht worden openbaar.' }}</p>
+            </div>
             <p v-if="errors.student || error" role="alert" class="rounded border border-red-300 bg-red-50 p-4 text-red-950">{{ errors.student?.[0] || error }}</p>
             <div class="donation-checkout grid gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4">
                 <div v-if="limits.transactionFeeCents" class="grid gap-2">
