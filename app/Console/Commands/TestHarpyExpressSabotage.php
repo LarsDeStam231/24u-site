@@ -3,6 +3,8 @@
 namespace App\Console\Commands;
 
 use App\HarpyExpressSabotages;
+use App\Jobs\SendSabotageToMinecraft;
+use App\Models\Donation;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -19,6 +21,7 @@ class TestHarpyExpressSabotage extends Command
         {sabotage? : Sleutel van de sabotage, zoals blackout of poisonplate}
         {--amount=5 : Donatiebedrag in euro\'s waarmee het commando wordt berekend}
         {--command= : Stuur dit commando letterlijk, zoals "hac status"}
+        {--pending : Toon betaalde sabotages die nog niet op de server zijn uitgevoerd en verstuur ze opnieuw}
         {--dry-run : Toon alleen welk commando zou worden verstuurd}
         {--force : Verstuur zonder bevestiging}';
 
@@ -42,6 +45,10 @@ class TestHarpyExpressSabotage extends Command
 
         if (! $this->checkServer($sabotages)) {
             return self::FAILURE;
+        }
+
+        if ($this->option('pending')) {
+            return $this->resendPending($sabotages);
         }
 
         $command = $this->commandToSend($sabotages);
@@ -73,6 +80,45 @@ class TestHarpyExpressSabotage extends Command
         $this->info('Verstuurd. Kijk in de serverconsole of in de game of het effect zichtbaar is.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Send the paid sabotages that never reached the server, for instance because no queue worker was running.
+     */
+    private function resendPending(HarpyExpressSabotages $sabotages): int
+    {
+        $pending = Donation::query()->where('status', 'completed')->whereNotNull('sabotage')
+            ->whereNull('sabotage_delivered_at')->orderBy('id')->get();
+
+        if ($pending->isEmpty()) {
+            $this->info('Alle betaalde sabotages zijn uitgevoerd.');
+
+            return self::SUCCESS;
+        }
+
+        $this->table(['Donatie', 'Betaald', 'Commando'], $pending->map(fn (Donation $donation): array => [
+            $donation->id, $donation->updated_at?->timezone('Europe/Amsterdam')->format('d-m H:i'),
+            ($sabotage = $sabotages->find($donation->sabotage)) ? $sabotages->commandFor($sabotage, $donation->amountCents()) : 'onbekende sabotage: '.$donation->sabotage,
+        ])->all());
+
+        if (! $this->option('force') && ! $this->confirm('Deze '.$pending->count().' sabotage(s) nu uitvoeren op de Minecraft-server?')) {
+            return self::SUCCESS;
+        }
+
+        $failed = 0;
+
+        foreach ($pending as $donation) {
+            try {
+                SendSabotageToMinecraft::dispatchSync($donation);
+            } catch (RequestException|ConnectionException|RuntimeException $exception) {
+                $failed++;
+                $this->error('Donatie '.$donation->id.' mislukt: '.$exception->getMessage());
+            }
+        }
+
+        $this->info(($pending->count() - $failed).' sabotage(s) verstuurd.');
+
+        return $failed === 0 ? self::SUCCESS : self::FAILURE;
     }
 
     /**
