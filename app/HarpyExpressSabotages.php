@@ -2,6 +2,11 @@
 
 namespace App;
 
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+
 class HarpyExpressSabotages
 {
     /**
@@ -64,5 +69,40 @@ class HarpyExpressSabotages
         }
 
         return $sabotage['command'].' '.max(1, $quantity);
+    }
+
+    /**
+     * Run a console command on the Minecraft server through the exaroton API.
+     *
+     * @throws RequestException|RuntimeException when exaroton does not accept the command
+     */
+    public function run(string $command): void
+    {
+        $response = $this->exaroton()->post('servers/'.config('services.exaroton.server_id').'/command/', [
+            'command' => $command,
+        ])->throw();
+
+        if ($response->json('success') !== true) {
+            throw new RuntimeException('exaroton refused the command: '.$response->json('error'));
+        }
+    }
+
+    /**
+     * The server's details from exaroton, such as its name, status and player count.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws RequestException when the API key or server id is not accepted
+     */
+    public function server(): array
+    {
+        return $this->exaroton()->get('servers/'.config('services.exaroton.server_id').'/')->throw()->json('data') ?? [];
+    }
+
+    private function exaroton(): PendingRequest
+    {
+        return Http::baseUrl('https://api.exaroton.com/v1/')
+            ->timeout(10)->connectTimeout(5)->acceptJson()
+            ->withToken(config('services.exaroton.api_key'));
     }
 }
