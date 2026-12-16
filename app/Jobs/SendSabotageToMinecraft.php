@@ -6,8 +6,6 @@ use App\HarpyExpressSabotages;
 use App\Models\Donation;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\Http;
-use RuntimeException;
 
 class SendSabotageToMinecraft implements ShouldQueue
 {
@@ -39,16 +37,7 @@ class SendSabotageToMinecraft implements ShouldQueue
             return;
         }
 
-        $response = Http::timeout(10)->connectTimeout(5)
-            ->withToken(config('services.exaroton.api_key'))
-            ->post('https://api.exaroton.com/v1/servers/'.config('services.exaroton.server_id').'/command/', [
-                'command' => $sabotages->commandFor($sabotage, $donation->amountCents()),
-            ])
-            ->throw();
-
-        if ($response->json('success') !== true) {
-            throw new RuntimeException('exaroton refused the sabotage command: '.$response->json('error'));
-        }
+        $sabotages->run($sabotages->commandFor($sabotage, $donation->amountCents()));
 
         $donation->sabotage_delivered_at = now();
         $donation->save();

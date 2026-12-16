@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\HarpyExpressSabotages;
 use App\Jobs\SendSabotageToMinecraft;
 use App\Models\Donation;
+use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
@@ -104,6 +105,15 @@ class HarpyExpressSabotageTest extends TestCase
         $this->assertNotNull($donation->fresh()->sabotage_delivered_at);
     }
 
+    public function test_the_student_donation_page_offers_the_sabotages(): void
+    {
+        $student = User::factory()->approved()->create(['role' => 'student', 'name' => 'Lisa Jansen']);
+
+        $sabotages = $this->get(route('students.show', $student))->assertOk()->viewData('pageData')['qr']['sabotages'];
+
+        $this->assertSame(['blindness', 'poisonplate', 'moneykillers'], array_column($sabotages, 'key'));
+    }
+
     public function test_quantity_sabotages_scale_with_the_amount_up_to_their_maximum(): void
     {
         $sabotages = app(HarpyExpressSabotages::class);
@@ -142,5 +152,34 @@ class HarpyExpressSabotageTest extends TestCase
         app()->call([new SendSabotageToMinecraft($delivered), 'handle']);
 
         Http::assertNothingSent();
+    }
+
+    public function test_the_test_command_checks_the_server_and_sends_a_sabotage_command(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.exaroton.com/v1/servers/server123/' => Http::response(['success' => true, 'data' => [
+                'name' => 'Harpy', 'address' => 'harpy.exaroton.me', 'status' => 1, 'players' => ['count' => 3, 'max' => 30],
+            ]]),
+            self::COMMAND_URL => Http::response(['success' => true, 'error' => null, 'data' => null]),
+        ]);
+
+        $this->artisan('harpy-express:test', ['sabotage' => 'poisonplate', '--amount' => '15', '--dry-run' => true])
+            ->expectsOutputToContain('hac poisonplate 3')->assertSuccessful();
+        Http::assertNotSent(fn (Request $request): bool => $request->url() === self::COMMAND_URL);
+
+        $this->artisan('harpy-express:test', ['sabotage' => 'poisonplate', '--amount' => '15', '--force' => true])
+            ->expectsOutputToContain('Verstuurd')->assertSuccessful();
+        Http::assertSent(fn (Request $request): bool => $request->url() === self::COMMAND_URL
+            && $request->data() === ['command' => 'hac poisonplate 3']);
+    }
+
+    public function test_the_test_command_reports_a_rejected_api_key(): void
+    {
+        Http::fake(['https://api.exaroton.com/v1/servers/server123/' => Http::response(['success' => false, 'error' => 'Unauthorized'], 401)]);
+
+        $this->artisan('harpy-express:test', ['sabotage' => 'blindness', '--force' => true])
+            ->expectsOutputToContain('Unauthorized')->assertFailed();
+        Http::assertNotSent(fn (Request $request): bool => $request->url() === self::COMMAND_URL);
     }
 }
