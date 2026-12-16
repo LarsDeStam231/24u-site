@@ -83,6 +83,13 @@ class TestHarpyExpressSabotage extends Command
         try {
             $server = $sabotages->server();
         } catch (RequestException $exception) {
+            if ($exception->response->status() === 403 && str_contains((string) $exception->response->json('error'), 'Missing permission')) {
+                $this->warn('De API-sleutel werkt, maar mag de serverinformatie niet lezen: '.$exception->response->json('error'));
+                $this->line('Het versturen van commando\'s wordt nog wel geprobeerd. Lukt dat ook niet, geef dit account dan meer rechten op de server.');
+
+                return true;
+            }
+
             $this->error('exaroton weigert de verbinding ('.$exception->response->status().'): '.($exception->response->json('error') ?? 'onbekende fout'));
             $this->line('Controleer of de API-sleutel klopt en toegang heeft tot server '.config('services.exaroton.server_id').'.');
 
