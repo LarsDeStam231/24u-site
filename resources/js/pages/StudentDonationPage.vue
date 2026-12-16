@@ -24,7 +24,7 @@ const themeStyle = computed(() => studentThemeStyle(student.value.theme, props.e
             <p class="max-w-3xl leading-relaxed whitespace-pre-line text-slate-700">{{ student.bio || `Ik doe mee aan ${event.name} om samen bijzondere wensen mogelijk te maken. Help jij mij om mijn donatiedoel te behalen?` }}</p>
         </section>
         <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-            <DonationForm v-if="links.donationStore" :endpoint="links.donationStore" :foundation="event.foundation" :limits="event.donation" :student-token="qr.studentToken" :fixed-student-id="qr.studentId" :student-name="student.name" />
+            <DonationForm v-if="links.donationStore" :endpoint="links.donationStore" :foundation="event.foundation" :limits="event.donation" :student-token="qr.studentToken" :fixed-student-id="qr.studentId" :student-name="student.name" :sabotages="qr.sabotages || []" />
             <section v-else class="content-card grid gap-5">
                 <h2 class="text-2xl">Steun de actie van {{ student.name }}</h2>
                 <p>Samen helpen we {{ event.foundation.name }} tijdens {{ event.name }}.</p>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\FundraisingTotal;
+use App\HarpyExpressSabotages;
 use App\Models\User;
 use App\QrPageData;
 use App\StudentPageData;
@@ -12,7 +13,7 @@ use Illuminate\View\View;
 
 class StudentDonationController extends Controller
 {
-    public function show(User $student, Request $request, QrPageData $pages, StudentPageData $studentPages, FundraisingTotal $total): View
+    public function show(User $student, Request $request, QrPageData $pages, StudentPageData $studentPages, FundraisingTotal $total, HarpyExpressSabotages $sabotages): View
     {
         $this->ensureSponsorable($student);
 
@@ -28,6 +29,7 @@ class StudentDonationController extends Controller
             'personalDonationTotalUrl' => route('students.donations.total', $student),
             'donateUrl' => config('event.event.foundation.donateUrl'),
             'rankingAvailable' => false,
+            'sabotages' => $sabotages->available(),
         ]);
     }
 

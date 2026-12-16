@@ -49,7 +49,7 @@ const result = computed(() => {
                         <div class="flex items-baseline justify-between gap-3 border-t border-slate-200 pt-2 font-semibold"><dt>Totaalbedrag</dt><dd>{{ formatMoney(result.totalAmountCents) }}</dd></div>
                     </dl>
                 </section>
-                <DonationForm v-if="links.donationStore" :endpoint="links.donationStore" :foundation="event.foundation" :limits="event.donation" :students="page.students || []" />
+                <DonationForm v-if="links.donationStore" :endpoint="links.donationStore" :foundation="event.foundation" :limits="event.donation" :students="page.students || []" :sabotages="page.sabotages || []" />
                 <DonationCard v-else :foundation="event.foundation" />
                 <section v-if="!links.donationStore" class="donation-impact" aria-labelledby="donation-impact-title">
                     <span class="donation-impact-icon"><AppIcon name="heart" /></span>

@@ -1,6 +1,46 @@
 <?php
 
 return [
+    /*
+     * Harpy Express: the Minecraft murder mystery that viewers can sabotage by donating.
+     *
+     * Each sabotage has a unique key, a name and description for the donation form, the minimum
+     * donation in cents and the console command that is sent to the exaroton server once the
+     * donation is paid. With "quantity", the command gets a number appended: one "multiplier" for
+     * every "perCents" donated, up to "max". The form only offers sabotages once
+     * services.exaroton.api_key and server_id are configured.
+     */
+    'harpyExpress' => [
+        'name' => 'Harpy Express',
+        'sabotages' => [
+            [
+                'key' => 'moneykillers', 'name' => 'Geld voor de killers', 'minCents' => 500,
+                'description' => 'Alle killers krijgen geld: 50 voor elke € 5 die je doneert.',
+                'command' => 'hac moneykillers', 'quantity' => ['perCents' => 500, 'multiplier' => 50, 'max' => null],
+            ],
+            [
+                'key' => 'psychorandom', 'name' => 'Psycho-killer', 'minCents' => 2500, // TODO: confirm the price.
+                'description' => 'Een willekeurige killer wordt psycho en kan in korte tijd meerdere passagiers vermoorden.',
+                'command' => 'hac psychorandom',
+            ],
+            [
+                'key' => 'blackout', 'name' => 'Blackout', 'minCents' => 1000, // TODO: confirm the price.
+                'description' => 'De lichten in de trein gaan uit.',
+                'command' => 'hac blackout',
+            ],
+            [
+                'key' => 'poisonplate', 'name' => 'Vergiftigd bord', 'minCents' => 500,
+                'description' => 'Vergiftigt een willekeurig voedselbord in de trein. € 5 per bord, maximaal 6 borden.',
+                'command' => 'hac poisonplate', 'quantity' => ['perCents' => 500, 'multiplier' => 1, 'max' => 6],
+            ],
+            [
+                'key' => 'scorpion', 'name' => 'Schorpioen in bed', 'minCents' => 500,
+                'description' => 'Verstopt een schorpioen in een willekeurig bed in de trein. € 5 per schorpioen, maximaal 14.',
+                'command' => 'hac scorpion', 'quantity' => ['perCents' => 500, 'multiplier' => 1, 'max' => 14],
+            ],
+        ],
+    ],
+
     'event' => [
         'name' => 'DCTerra 24 Uur Live',
         'publicUrl' => 'https://dcterralivestream.nl',
