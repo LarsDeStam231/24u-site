@@ -182,4 +182,16 @@ class HarpyExpressSabotageTest extends TestCase
             ->expectsOutputToContain('Unauthorized')->assertFailed();
         Http::assertNotSent(fn (Request $request): bool => $request->url() === self::COMMAND_URL);
     }
+
+    public function test_the_test_command_still_sends_when_the_key_may_not_read_the_server_details(): void
+    {
+        Http::fake([
+            'https://api.exaroton.com/v1/servers/server123/' => Http::response(['success' => false, 'error' => 'Missing permission to access this method on server #server123'], 403),
+            self::COMMAND_URL => Http::response(['success' => true, 'error' => null, 'data' => null]),
+        ]);
+
+        $this->artisan('harpy-express:test', ['--command' => 'hac status', '--force' => true])
+            ->expectsOutputToContain('mag de serverinformatie niet lezen')->expectsOutputToContain('Verstuurd')->assertSuccessful();
+        Http::assertSent(fn (Request $request): bool => $request->url() === self::COMMAND_URL && $request->data() === ['command' => 'hac status']);
+    }
 }
