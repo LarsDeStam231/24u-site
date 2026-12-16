@@ -13,6 +13,7 @@ const props = defineProps({
     fixedStudentId: { type: Number, default: null },
     studentName: { type: String, default: null },
     students: { type: Array, default: () => [] },
+    sabotages: { type: Array, default: () => [] },
 });
 
 const presets = [500, 1000, 2500, 5000];
@@ -23,6 +24,7 @@ const email = ref('');
 const anonymous = ref(false);
 const coverTransactionCosts = ref(true);
 const studentId = ref('');
+const sabotageKey = ref('');
 const busy = ref(false);
 const errors = ref({});
 const error = ref('');
@@ -36,12 +38,21 @@ const amountCents = computed(() => {
     const amount = Number(euros) * 100 + Number(cents.padEnd(2, '0'));
     return Number.isSafeInteger(amount) ? amount : null;
 });
+const selectedSabotage = computed(() => props.sabotages.find(sabotage => sabotage.key === sabotageKey.value) || null);
+const minimumCents = computed(() => Math.max(props.limits.minCents, selectedSabotage.value?.minCents ?? 0));
 const validAmount = computed(() => Number.isInteger(amountCents.value)
-    && amountCents.value >= props.limits.minCents && amountCents.value <= props.limits.maxCents);
+    && amountCents.value >= minimumCents.value && amountCents.value <= props.limits.maxCents);
 const transactionFeeCents = computed(() => coverTransactionCosts.value ? (props.limits.transactionFeeCents ?? 0) : 0);
 const totalAmountCents = computed(() => amountCents.value + transactionFeeCents.value);
 const sponsoredStudentName = computed(() => props.studentName
     || props.students.find(student => student.id === studentId.value)?.name);
+
+function chooseSabotage(sabotage) {
+    sabotageKey.value = sabotage?.key ?? '';
+    if (sabotage && Number.isInteger(amountCents.value) && amountCents.value < sabotage.minCents) {
+        customAmount.value = (sabotage.minCents / 100).toFixed(2).replace('.', ',').replace(',00', '');
+    }
+}
 
 function choosePreset(cents) {
     presetCents.value = cents;
@@ -59,6 +70,7 @@ async function donate() {
             amountCents: amountCents.value, name: name.value, email: email.value,
             anonymous: anonymous.value,
             coverTransactionCosts: coverTransactionCosts.value,
+            sabotage: sabotageKey.value || null,
             ...(props.studentToken ? { student: props.studentToken } : { studentId: props.fixedStudentId || studentId.value || null }),
         });
         window.location.assign(response.data.checkoutUrl);
@@ -98,8 +110,29 @@ async function donate() {
                     </span>
                 </label>
                 <p id="donation-amount-help" class="donation-note" :class="{ 'form-error': errors.amountCents || !validAmount }" :role="errors.amountCents || !validAmount ? 'alert' : undefined">
-                    {{ errors.amountCents?.[0] || `Je kunt tussen ${formatMoney(limits.minCents)} en ${formatMoney(limits.maxCents)} doneren, exclusief de vrijwillige kostenbijdrage.` }}
+                    {{ errors.amountCents?.[0] || `Je kunt tussen ${formatMoney(minimumCents)} en ${formatMoney(limits.maxCents)} doneren, exclusief de vrijwillige kostenbijdrage.` }}
                 </p>
+            </fieldset>
+            <fieldset v-if="sabotages.length" class="donation-sabotage-section grid min-w-0 gap-3" aria-describedby="donation-sabotage-help">
+                <legend class="donation-section-title flex w-full flex-wrap items-center justify-between gap-2 font-bold">
+                    <span>Saboteer de Harpy Express</span>
+                    <span class="donation-optional">Optioneel</span>
+                </legend>
+                <p id="donation-sabotage-help" class="donation-note">Er zit een moordenaar aan boord. Maak het de passagiers in Minecraft extra moeilijk: na je betaling gebeurt je sabotage direct in de game.</p>
+                <div class="grid gap-2">
+                    <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm" :class="{ 'border-rose-400 ring-4 ring-rose-100/70': !sabotageKey }" for="donation-sabotage-none">
+                        <input id="donation-sabotage-none" type="radio" name="sabotage" value="" class="mt-1 accent-rose-600" :checked="!sabotageKey" :disabled="busy" @change="chooseSabotage(null)" />
+                        <span class="font-semibold">Geen sabotage</span>
+                    </label>
+                    <label v-for="sabotage in sabotages" :key="sabotage.key" class="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm" :class="{ 'border-rose-400 ring-4 ring-rose-100/70': sabotageKey === sabotage.key }" :for="`donation-sabotage-${sabotage.key}`">
+                        <input :id="`donation-sabotage-${sabotage.key}`" type="radio" name="sabotage" :value="sabotage.key" class="mt-1 accent-rose-600" :checked="sabotageKey === sabotage.key" :disabled="busy" @change="chooseSabotage(sabotage)" />
+                        <span class="grid min-w-0 flex-1 gap-1">
+                            <span class="flex flex-wrap items-baseline justify-between gap-2 font-semibold"><span>{{ sabotage.name }}</span><span class="text-rose-600">vanaf {{ formatMoney(sabotage.minCents) }}</span></span>
+                            <span class="font-normal text-slate-600">{{ sabotage.description }}</span>
+                        </span>
+                    </label>
+                </div>
+                <p v-if="errors.sabotage" role="alert" class="form-error">{{ errors.sabotage[0] }}</p>
             </fieldset>
             <div v-if="!studentToken && !fixedStudentId" class="donation-recipient grid gap-2">
                 <label class="grid gap-2 font-bold" for="donation-student">

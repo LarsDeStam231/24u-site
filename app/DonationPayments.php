@@ -2,6 +2,7 @@
 
 namespace App;
 
+use App\Jobs\SendSabotageToMinecraft;
 use App\Models\Donation;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
@@ -58,6 +59,7 @@ class DonationPayments
      *
      * The status always comes from the Mollie API, so neither a webhook call
      * nor a visit to the return page can mark a donation as paid by itself.
+     * A chosen Harpy Express sabotage is sent to Minecraft once, when the payment first completes.
      */
     public function sync(string $paymentId): ?Donation
     {
@@ -80,9 +82,14 @@ class DonationPayments
                 return $donation;
             }
 
+            $wasCompleted = $donation->status === 'completed';
             $donation->status = $this->statusFor($payment);
             $donation->payment_method = $payment->method instanceof BackedEnum ? $payment->method->value : $payment->method;
             $donation->save();
+
+            if (! $wasCompleted && $donation->status === 'completed' && $donation->sabotage) {
+                SendSabotageToMinecraft::dispatch($donation)->afterCommit();
+            }
 
             return $donation;
         });

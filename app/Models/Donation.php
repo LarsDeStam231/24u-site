@@ -15,10 +15,10 @@ class Donation extends Model
     /** @var list<string> */
     public const STATUSES = ['pending', 'completed', 'failed', 'cancelled', 'refunded', 'expired'];
 
-    /** @return array{amount: string, is_anonymous: string, transaction_fee_cents: string} */
+    /** @return array{amount: string, is_anonymous: string, transaction_fee_cents: string, sabotage_delivered_at: string} */
     protected function casts(): array
     {
-        return ['amount' => 'decimal:2', 'is_anonymous' => 'boolean', 'transaction_fee_cents' => 'integer'];
+        return ['amount' => 'decimal:2', 'is_anonymous' => 'boolean', 'transaction_fee_cents' => 'integer', 'sabotage_delivered_at' => 'datetime'];
     }
 
     /** @return BelongsTo<Donor, $this> */

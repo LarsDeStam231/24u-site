@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\DonationPayments;
 use App\EventPageData;
 use App\FundraisingTotal;
+use App\HarpyExpressSabotages;
 use App\Models\Donation;
 use App\Models\Donor;
 use App\Models\User;
@@ -12,6 +13,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Mollie\Api\Exceptions\MollieException;
@@ -35,7 +37,7 @@ class DonationController extends Controller
     /**
      * Register a pending donation and hand the donor over to the Mollie checkout.
      */
-    public function store(Request $request, DonationPayments $payments): JsonResponse
+    public function store(Request $request, DonationPayments $payments, HarpyExpressSabotages $sabotages): JsonResponse
     {
         abort_unless($payments->isConfigured(), 503, 'Online doneren is nog niet beschikbaar.');
 
@@ -48,6 +50,7 @@ class DonationController extends Controller
             'coverTransactionCosts' => ['sometimes', 'boolean'],
             'student' => ['nullable', 'string', 'regex:/^[A-Za-z0-9]{64}$/'],
             'studentId' => ['nullable', 'integer', 'min:1', 'prohibits:student'],
+            'sabotage' => ['nullable', 'string', Rule::in(array_column($sabotages->available(), 'key'))],
         ], [
             'amountCents.*' => 'Kies een bedrag tussen € '.$this->euros($limits['minCents']).' en € '.$this->euros($limits['maxCents']).'.',
             'name.*' => 'Vul je naam in.',
@@ -55,7 +58,16 @@ class DonationController extends Controller
             'coverTransactionCosts.*' => 'Kies of je wilt bijdragen aan de transactiekosten.',
             'student.*' => 'Deze donatielink is ongeldig.',
             'studentId.*' => 'Kies een geldige student.',
+            'sabotage.*' => 'Deze sabotage is niet beschikbaar. Kies een andere.',
         ]);
+
+        $sabotage = $sabotages->find($data['sabotage'] ?? null);
+
+        if ($sabotage && $data['amountCents'] < $sabotage['minCents']) {
+            throw ValidationException::withMessages([
+                'sabotage' => 'Voor '.$sabotage['name'].' doneer je minimaal € '.$this->euros($sabotage['minCents']).'.',
+            ]);
+        }
 
         $student = isset($data['student']) ? $this->studentFor($data['student']) : null;
 
@@ -73,6 +85,7 @@ class DonationController extends Controller
         $donation->amount = number_format($data['amountCents'] / 100, 2, '.', '');
         $donation->transaction_fee_cents = $request->boolean('coverTransactionCosts') ? ($limits['transactionFeeCents'] ?? 0) : 0;
         $donation->is_anonymous = $request->boolean('anonymous');
+        $donation->sabotage = $sabotage['key'] ?? null;
         $donation->status = 'pending';
         $donation->save();
 
@@ -132,6 +145,7 @@ class DonationController extends Controller
             ->get(['id', 'name'])
             ->map(fn (User $student): array => ['id' => $student->id, 'name' => trim($student->name)])
             ->all();
+        $pageData['page']['sabotages'] = app(HarpyExpressSabotages::class)->available();
 
         return $pageData;
     }

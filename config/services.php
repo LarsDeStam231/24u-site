@@ -32,6 +32,11 @@ return [
         'bot_api_key' => env('DISCORD_BOT_API_KEY'),
     ],
 
+    'exaroton' => [
+        'api_key' => env('EXAROTON_API_KEY'),
+        'server_id' => env('EXAROTON_SERVER_ID'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
