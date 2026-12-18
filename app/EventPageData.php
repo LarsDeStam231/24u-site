@@ -22,9 +22,14 @@ class EventPageData
      */
     public function forPage(string $pageName): array
     {
-        $pages = config('event.pages');
-        $page = $pages[$pageName];
         $event = config('event.event');
+        $pages = config('event.pages');
+
+        if ($event['donationsClosed']) {
+            $pages = array_map(fn (array $definition): array => [...$definition, ...($definition['closed'] ?? [])], $pages);
+        }
+
+        $page = $pages[$pageName];
 
         if (Schema::hasTable('program_items')) {
             $programItems = ProgramItem::query()->orderBy('sort_order')->orderBy('id')->get();
@@ -92,7 +97,7 @@ class EventPageData
         $links['registration'] = route('registration.create');
         $links['donationTotal'] = route('donations.total');
 
-        if ($this->donationPayments->isConfigured()) {
+        if (! $event['donationsClosed'] && $this->donationPayments->isConfigured()) {
             $links['donationStore'] = route('donations.store');
         }
 

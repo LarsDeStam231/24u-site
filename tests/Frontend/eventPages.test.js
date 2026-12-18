@@ -644,6 +644,33 @@ test('the general donation page shows the top five in the sidebar under the tota
     assert.equal(field(root, 'Welke student wil je sponsoren?').options[1].text, 'Lisa Jansen');
 });
 
+test('closed donations replace the form with a thank-you and the final total', async (t) => {
+    browser(t, url => url === '/donations/students/top' ? rankingResponse(initialRanking) : response(2500));
+    const props = donationPageData();
+    props.event.donationsClosed = true;
+    delete props.links.donationStore;
+    const { root } = mount(t, DonationPage, props);
+    await flushUpdates();
+
+    assert.equal(descendants(root, element => element.type === 'form').length, 0);
+    assert.match(text(withClass(root, 'donations-closed')[0]), /De actie is afgelopen/);
+    assert.equal(withClass(root, 'donation-counter').length, 1);
+    assert.doesNotMatch(text(root), /Doneer nu/);
+});
+
+test('a personal page with closed donations offers neither the form nor the foundation link', async (t) => {
+    browser(t, () => response(0));
+    const data = publicStudentData();
+    data.event.donationsClosed = true;
+    delete data.links.donationStore;
+    const { root } = mount(t, StudentDonationPage, data);
+    await flushUpdates();
+
+    assert.equal(descendants(root, element => element.type === 'form').length, 0);
+    assert.match(text(root), /Donaties gesloten/);
+    assert.doesNotMatch(text(root), /Doneer via het goede doel/);
+});
+
 test('a payment return page does not show or fetch a student ranking', async (t) => {
     const flow = browser(t, () => response(2500));
     const props = donationPageData();

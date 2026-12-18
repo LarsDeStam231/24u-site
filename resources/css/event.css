@@ -1007,6 +1007,100 @@
         font-size: 0.7rem;
     }
 
+    .donations-closed {
+        position: relative;
+        isolation: isolate;
+        display: grid;
+        justify-items: center;
+        gap: 1.1rem;
+        overflow: hidden;
+        padding: clamp(2rem, 5vw, 3.5rem) clamp(1.25rem, 4vw, 3rem);
+        border: 1px solid #f5d5dd;
+        border-radius: 1.4rem;
+        background: radial-gradient(circle at 50% 0, #ffdbe3, #fff3f6 45%, white 80%);
+        text-align: center;
+    }
+
+    .donations-closed-heart {
+        position: absolute;
+        z-index: -1;
+        color: #ff073518;
+    }
+
+    .donations-closed-heart .icon {
+        inline-size: 100%;
+        block-size: 100%;
+        fill: currentColor;
+        stroke: none;
+    }
+
+    .donations-closed-heart:nth-child(1) {
+        inset: 8% auto auto 6%;
+        inline-size: 3.5rem;
+        rotate: -18deg;
+    }
+
+    .donations-closed-heart:nth-child(2) {
+        inset: 5% 7% auto auto;
+        inline-size: 5rem;
+        rotate: 16deg;
+    }
+
+    .donations-closed-heart:nth-child(3) {
+        inset: 34% 3% auto auto;
+        inline-size: 2rem;
+        rotate: -12deg;
+    }
+
+    .donations-closed-icon {
+        display: grid;
+        place-items: center;
+        inline-size: 4.5rem;
+        block-size: 4.5rem;
+        border-radius: 1.4rem;
+        background: linear-gradient(140deg, #ff4a6c, var(--event-red-dark));
+        box-shadow: 0 0.75rem 1.75rem #ff073540;
+        color: white;
+    }
+
+    .donations-closed-icon .icon {
+        inline-size: 2.1rem;
+        block-size: 2.1rem;
+        fill: currentColor;
+    }
+
+    .donations-closed-badge {
+        padding: 0.35rem 0.85rem;
+        border: 1px solid #f5c3cf;
+        border-radius: 100vmax;
+        background: white;
+        color: var(--event-red-dark);
+        font-size: 0.75rem;
+        font-weight: 700;
+    }
+
+    .donations-closed > h2 {
+        max-inline-size: 18ch;
+        font-size: clamp(1.75rem, 3.6vw, 2.75rem);
+        font-weight: 700;
+        letter-spacing: -0.045em;
+        line-height: 1.1;
+        text-wrap: balance;
+    }
+
+    .donations-closed-text {
+        max-inline-size: 52ch;
+        color: #5d4d54;
+        font-size: 0.95rem;
+        line-height: 1.7;
+    }
+
+    .donations-closed .donation-counter {
+        inline-size: 100%;
+        margin-block-start: 0.5rem;
+        text-align: start;
+    }
+
     .donation-impact {
         display: flex;
         align-items: start;

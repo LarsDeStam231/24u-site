@@ -23,11 +23,11 @@ const emit = defineEmits(['raisedCentsUpdated']);
                 <EventDetails :starts-at="event.startsAt" :ends-at="event.endsAt" :location="event.location" />
             </div>
             <div class="hero-fundraising">
-                <DonationCounter :fundraising="event.fundraising" :challenges="event.challenges" :endpoint="links.donationTotal" @raised-cents-updated="emit('raisedCentsUpdated', $event)" />
+                <DonationCounter :fundraising="event.fundraising" :challenges="event.challenges" :endpoint="links.donationTotal" :title="event.donationsClosed ? 'Eindstand' : undefined" :show-next-challenge="!event.donationsClosed" @raised-cents-updated="emit('raisedCentsUpdated', $event)" />
             </div>
             <FoundationLogo :foundation="event.foundation" :image="event.images.foundation" class="hero-foundation" />
             <div class="hero-actions">
-                <ActionButton :href="links.donations" icon="heart">Doneer nu</ActionButton>
+                <ActionButton :href="links.donations" :icon="event.donationsClosed ? 'trophy' : 'heart'">{{ event.donationsClosed ? 'Bekijk de eindstand' : 'Doneer nu' }}</ActionButton>
                 <ActionButton :href="links.livestream" variant="light-outline" icon="play">Bekijk de livestream</ActionButton>
                 <ActionButton :href="links.sponsors" variant="white" icon="handshake">Sponsor de 24 Uur Live</ActionButton>
             </div>

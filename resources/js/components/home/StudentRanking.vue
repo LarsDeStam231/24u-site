@@ -8,12 +8,18 @@ const props = defineProps({
     endpoint: { type: String, required: true },
     students: { type: Array, default: null },
     fullRanking: { type: Boolean, default: false },
+    final: { type: Boolean, default: false },
 });
 
 const students = ref(props.students || []);
 const loaded = ref(props.students !== null);
 const refreshing = ref(false);
 const error = ref('');
+const heading = computed(() => {
+    if (props.fullRanking) return 'Ranglijst studenten';
+
+    return props.final ? 'Zij haalden het meeste op' : 'Wie haalt het meeste op?';
+});
 const headingId = computed(() => props.fullRanking ? 'account-student-ranking-title' : 'student-ranking-title');
 let refreshInterval;
 let disposed = false;
@@ -58,11 +64,11 @@ onUnmounted(() => {
         <header class="student-ranking-heading flex items-start justify-between gap-3">
             <div class="min-w-0">
                 <p class="section-label">{{ fullRanking ? 'Studentenwedstrijd' : 'Top 5 studenten' }}</p>
-                <h2 :id="headingId">{{ fullRanking ? 'Ranglijst studenten' : 'Wie haalt het meeste op?' }}</h2>
+                <h2 :id="headingId">{{ heading }}</h2>
             </div>
             <span class="student-ranking-symbol flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600"><AppIcon name="trophy" class="size-6" /></span>
         </header>
-        <p class="student-ranking-description text-sm leading-relaxed text-slate-600">{{ fullRanking ? 'De volledige tussenstand voor de organisatie, inclusief studenten die nog geen donaties hebben ontvangen.' : 'Samen in actie. Dit zijn de koplopers van onze studentenwedstrijd.' }}</p>
+        <p class="student-ranking-description text-sm leading-relaxed text-slate-600">{{ fullRanking ? 'De volledige tussenstand voor de organisatie, inclusief studenten die nog geen donaties hebben ontvangen.' : final ? 'De uitslag van onze studentenwedstrijd. Bedankt voor jullie inzet!' : 'Samen in actie. Dit zijn de koplopers van onze studentenwedstrijd.' }}</p>
         <ol v-if="students.length" class="student-ranking-list grid gap-2" aria-label="Studenten op volgorde van opgehaald bedrag">
             <li v-for="student in students" :key="student.id" class="flex flex-wrap items-center gap-3 rounded-lg border p-3" :class="student.rank === 1 ? 'border-amber-200 bg-amber-50/60' : 'border-slate-100 bg-slate-50'">
                 <span class="flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-bold" :class="student.rank === 1 ? 'bg-amber-200 text-amber-950' : 'bg-white text-slate-500'" :aria-label="`Plaats ${student.rank}`">{{ student.rank }}</span>

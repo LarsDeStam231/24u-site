@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import DonationCard from '../components/home/DonationCard.vue';
 import DonationForm from '../components/home/DonationForm.vue';
 import DonationCounter from '../components/home/DonationCounter.vue';
+import DonationsClosed from '../components/home/DonationsClosed.vue';
 import StudentRanking from '../components/home/StudentRanking.vue';
 import FoundationLogo from '../components/home/FoundationLogo.vue';
 import ActionButton from '../components/ui/ActionButton.vue';
@@ -21,7 +22,12 @@ const results = {
     pending: { title: 'We wachten op je betaling', text: amount => `Je betaling van ${amount} is nog niet bevestigd. Zodra dat gebeurt, telt je donatie automatisch mee.` },
     refunded: { title: 'Je donatie is terugbetaald', text: amount => `De betaling van ${amount} is teruggestort en telt niet mee in de tussenstand.` },
 };
-const failedResult = { title: 'Je betaling is niet gelukt', text: () => 'Er is niets afgeschreven. Je kunt het hieronder opnieuw proberen.' };
+const failedResult = {
+    title: 'Je betaling is niet gelukt',
+    text: () => props.event.donationsClosed
+        ? 'Er is niets afgeschreven. De donatieactie is inmiddels afgelopen, dus opnieuw proberen kan niet meer.'
+        : 'Er is niets afgeschreven. Je kunt het hieronder opnieuw proberen.',
+};
 const result = computed(() => {
     const donation = props.page.donationResult;
     if (!donation) return null;
@@ -49,9 +55,10 @@ const result = computed(() => {
                         <div class="flex items-baseline justify-between gap-3 border-t border-slate-200 pt-2 font-semibold"><dt>Totaalbedrag</dt><dd>{{ formatMoney(result.totalAmountCents) }}</dd></div>
                     </dl>
                 </section>
-                <DonationForm v-if="links.donationStore" :endpoint="links.donationStore" :foundation="event.foundation" :limits="event.donation" :students="page.students || []" :sabotages="page.sabotages || []" />
+                <DonationsClosed v-if="event.donationsClosed" :event="event" :links="links" />
+                <DonationForm v-else-if="links.donationStore" :endpoint="links.donationStore" :foundation="event.foundation" :limits="event.donation" :students="page.students || []" :sabotages="page.sabotages || []" />
                 <DonationCard v-else :foundation="event.foundation" />
-                <section v-if="!links.donationStore" class="donation-impact" aria-labelledby="donation-impact-title">
+                <section v-if="!event.donationsClosed && !links.donationStore" class="donation-impact" aria-labelledby="donation-impact-title">
                     <span class="donation-impact-icon"><AppIcon name="heart" /></span>
                     <div class="grid gap-3">
                         <p class="section-label">Daar doen we het voor</p>
@@ -65,8 +72,8 @@ const result = computed(() => {
                 </section>
             </div>
             <aside class="donation-sidebar grid min-w-0 gap-5" aria-label="Het goede doel en de tussenstand">
-                <DonationCounter :fundraising="event.fundraising" :challenges="event.challenges" :endpoint="links.donationTotal" />
-                <StudentRanking v-if="links.studentRanking" :endpoint="links.studentRanking" :students="page.studentRanking || []" />
+                <DonationCounter v-if="!event.donationsClosed" :fundraising="event.fundraising" :challenges="event.challenges" :endpoint="links.donationTotal" />
+                <StudentRanking v-if="links.studentRanking" :endpoint="links.studentRanking" :students="page.studentRanking || []" :final="event.donationsClosed" />
                 <section class="content-card prose-card donation-foundation">
                     <div class="donation-foundation-heading flex items-center gap-4">
                         <FoundationLogo :foundation="event.foundation" :image="event.images.foundation" />

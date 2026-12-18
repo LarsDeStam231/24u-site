@@ -21,13 +21,13 @@ defineProps({
             <div class="detail-columns detail-columns--wide">
                 <LivestreamCard :stream="event.stream" :image="event.images.livestream" :starts-at="event.startsAt" />
                 <aside class="detail-stack" aria-label="Over de livestream">
-                    <DonationCounter :fundraising="event.fundraising" :challenges="event.challenges" :endpoint="links.donationTotal" />
+                    <DonationCounter :fundraising="event.fundraising" :challenges="event.challenges" :endpoint="links.donationTotal" :title="event.donationsClosed ? 'Eindstand' : undefined" :show-next-challenge="!event.donationsClosed" />
                     <section class="content-card prose-card">
                         <h2>24 uur samen voor het goede doel</h2>
                         <p>{{ event.introduction }}</p>
                         <EventDetails :starts-at="event.startsAt" :ends-at="event.endsAt" :location="event.location" />
                         <ActionButton :href="links.program" variant="outline" icon="calendar">Bekijk het programma</ActionButton>
-                        <ActionButton :href="links.donations" icon="heart">Steun het goede doel</ActionButton>
+                        <ActionButton :href="links.donations" :icon="event.donationsClosed ? 'trophy' : 'heart'">{{ event.donationsClosed ? 'Bekijk de eindstand' : 'Steun het goede doel' }}</ActionButton>
                     </section>
                 </aside>
             </div>

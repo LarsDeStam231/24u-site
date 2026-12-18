@@ -12,6 +12,7 @@ defineProps({
     socials: { type: Array, required: true },
     links: { type: Object, required: true },
     currentRoute: { type: String, required: true },
+    donationsClosed: { type: Boolean, default: false },
 });
 
 const menuOpen = ref(false);
@@ -55,7 +56,7 @@ onUnmounted(() => {
                     <a v-for="item in accountNavigation" :key="item.route" :href="item.href" :aria-current="currentRoute === item.route ? 'page' : undefined" class="rounded border border-white/40 px-3 py-2 text-sm font-bold hover:bg-white/10">{{ item.label }}</a>
                 </nav>
                 <SocialLinks :links="socials" />
-                <ActionButton :href="links.donations" icon="heart" class="header-donate" @click="menuOpen = false">Doneer nu</ActionButton>
+                <ActionButton :href="links.donations" :icon="donationsClosed ? 'trophy' : 'heart'" class="header-donate" @click="menuOpen = false">{{ donationsClosed ? 'Eindstand' : 'Doneer nu' }}</ActionButton>
                 <button ref="menuToggle" class="icon-button menu-toggle" type="button" :aria-expanded="menuOpen" aria-controls="mobile-navigation" :aria-label="menuOpen ? 'Menu sluiten' : 'Menu openen'" @click="menuOpen = !menuOpen">
                     <AppIcon :name="menuOpen ? 'close' : 'menu'" />
                 </button>

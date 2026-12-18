@@ -28,7 +28,7 @@ defineProps({
             <h2>{{ event.foundation.name }}</h2>
             <p>{{ event.foundation.description }}</p>
             <ActionButton :href="event.foundation.url" variant="outline" icon="external" target="_blank" rel="noopener noreferrer">Bezoek de stichting</ActionButton>
-            <ActionButton :href="links.donations" icon="heart">Help wensen mogelijk maken</ActionButton>
+            <ActionButton :href="links.donations" :icon="event.donationsClosed ? 'trophy' : 'heart'">{{ event.donationsClosed ? 'Bekijk de eindstand' : 'Help wensen mogelijk maken' }}</ActionButton>
         </section>
     </div>
 </template>
