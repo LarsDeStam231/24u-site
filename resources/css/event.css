@@ -25,6 +25,10 @@
         -webkit-font-smoothing: antialiased;
     }
 
+    .donation-overlay-body {
+        background: transparent;
+    }
+
     h1, h2, h3, p {
         overflow-wrap: anywhere;
     }
@@ -2488,6 +2492,9 @@
     @media (min-width: 75rem) {
         .desktop-navigation {
             display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            min-inline-size: 0;
             align-self: stretch;
             align-items: stretch;
             gap: clamp(0.5rem, 0.8vw, 1.25rem);

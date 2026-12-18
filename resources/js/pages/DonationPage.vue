@@ -72,8 +72,9 @@ const result = computed(() => {
                 </section>
             </div>
             <aside class="donation-sidebar grid min-w-0 gap-5" aria-label="Het goede doel en de tussenstand">
-                <DonationCounter v-if="!event.donationsClosed" :fundraising="event.fundraising" :challenges="event.challenges" :endpoint="links.donationTotal" />
-                <StudentRanking v-if="links.studentRanking" :endpoint="links.studentRanking" :students="page.studentRanking || []" :final="event.donationsClosed" />
+                <DonationCounter :fundraising="event.fundraising" :challenges="event.challenges" :endpoint="links.donationTotal" />
+                <StudentRanking v-if="links.studentRanking" :endpoint="links.studentRanking" :students="page.studentRanking || []" />
+                <ActionButton v-if="links['donation-wall']" :href="links['donation-wall']" variant="outline" arrow>Bekijk alle openbare donaties</ActionButton>
                 <section class="content-card prose-card donation-foundation">
                     <div class="donation-foundation-heading flex items-center gap-4">
                         <FoundationLogo :foundation="event.foundation" :image="event.images.foundation" />

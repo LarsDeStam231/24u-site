@@ -47,6 +47,7 @@ class DonationController extends Controller
             'amountCents' => ['required', 'integer', 'min:'.$limits['minCents'], 'max:'.$limits['maxCents']],
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email:rfc', 'max:255'],
+            'message' => ['nullable', 'string', 'max:500'],
             'anonymous' => ['sometimes', 'boolean'],
             'coverTransactionCosts' => ['sometimes', 'boolean'],
             'student' => ['nullable', 'string', 'regex:/^[A-Za-z0-9]{64}$/'],
@@ -56,6 +57,7 @@ class DonationController extends Controller
             'amountCents.*' => 'Kies een bedrag tussen € '.$this->euros($limits['minCents']).' en € '.$this->euros($limits['maxCents']).'.',
             'name.*' => 'Vul je naam in.',
             'email.*' => 'Vul een geldig e-mailadres in.',
+            'message.*' => 'Gebruik een bericht van maximaal 500 tekens.',
             'coverTransactionCosts.*' => 'Kies of je wilt bijdragen aan de transactiekosten.',
             'student.*' => 'Deze donatielink is ongeldig.',
             'studentId.*' => 'Kies een geldige student.',
@@ -82,6 +84,8 @@ class DonationController extends Controller
 
         $donation = new Donation;
         $donation->donor_id = $this->donorFor(trim($data['name']), Str::lower($data['email']))->id;
+        $donation->donor_name = trim($data['name']);
+        $donation->message = $data['message'] ?? null;
         $donation->user_id = $student?->id;
         $donation->amount = number_format($data['amountCents'] / 100, 2, '.', '');
         $donation->transaction_fee_cents = $request->boolean('coverTransactionCosts') ? ($limits['transactionFeeCents'] ?? 0) : 0;

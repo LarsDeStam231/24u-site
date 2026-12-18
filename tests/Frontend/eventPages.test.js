@@ -79,6 +79,9 @@ const StudentDonationPage = await loadComponent('pages/StudentDonationPage.vue')
 const HomePage = await loadComponent('pages/HomePage.vue');
 const ParticipantsPage = await loadComponent('pages/ParticipantsPage.vue');
 const SponsorTier = await loadComponent('components/home/SponsorTier.vue');
+const PublicDonationFeed = await loadComponent('components/home/PublicDonationFeed.vue');
+const PublicDonationsPage = await loadComponent('pages/PublicDonationsPage.vue');
+const App = await loadComponent('App.vue');
 
 function node(type, text = '') {
     return {
@@ -369,7 +372,7 @@ test('the donation form sends the chosen amount in cents and continues to the ch
 
     assert.match(text(root), /Steun de actie van Sam/);
     assert.equal(descendants(root, element => element.props.id === 'donation-student').length, 0);
-    assert.deepEqual(sent, [{ url: '/doneren', payload: { amountCents: 2500, name: '', email: '', anonymous: false, coverTransactionCosts: true, student: 'b'.repeat(64) } }]);
+    assert.deepEqual(sent, [{ url: '/doneren', payload: { amountCents: 2500, name: '', email: '', message: '', anonymous: false, coverTransactionCosts: true, student: 'b'.repeat(64) } }]);
     assert.deepEqual(visited, ['https://www.mollie.com/checkout/test']);
 });
 
@@ -452,6 +455,7 @@ test('starting a payment locks the cost choice and ignores a second submit', asy
     await submit();
 
     assert.equal(field(root, 'Ik betaal').props.disabled, true);
+    assert.equal(field(root, 'Bericht voor de actie').props.disabled, true);
     assert.equal(requests, 1);
     finish({ data: { checkoutUrl: 'https://www.mollie.com/checkout/test' } });
     await pending;
@@ -492,7 +496,7 @@ test('a donor can choose any registered student by full name and the form submit
     assert.match(text(root), /algemene totaal/);
     await submit();
 
-    assert.deepEqual(sent, [{ amountCents: 1000, name: 'Dana Donateur', email: 'dana@example.com', anonymous: true, coverTransactionCosts: true, studentId: 6 }]);
+    assert.deepEqual(sent, [{ amountCents: 1000, name: 'Dana Donateur', email: 'dana@example.com', message: '', anonymous: true, coverTransactionCosts: true, studentId: 6 }]);
 });
 
 test('clearing a student selection submits a general donation rather than the previous student', async (t) => {
@@ -528,6 +532,219 @@ test('student selection errors are shown without discarding the selected account
     assert.match(text(root), /Steun de actie van Lisa Jansen/);
     assert.equal(field(root, 'Welke student wil je sponsoren?').props.disabled, false);
     assert.equal(sent[0].studentId, 7);
+});
+
+test('donors can submit an optional message and see its validation error without losing their text', async (t) => {
+    const sent = [];
+    const { root, submit } = donationForm(t, async (url, payload) => {
+        sent.push(payload);
+        throw { response: { status: 422, data: { errors: { message: ['Gebruik een bericht van maximaal 500 tekens.'] } } } };
+    });
+    const message = field(root, 'Bericht voor de actie');
+    message.props['onUpdate:modelValue']('Veel succes!\nGroetjes van Dana.');
+    await nextTick();
+    await submit();
+    await nextTick();
+
+    assert.equal(message.props.maxlength, '500');
+    assert.equal(sent[0].message, 'Veel succes!\nGroetjes van Dana.');
+    assert.equal(message.value, 'Veel succes!\nGroetjes van Dana.');
+    assert.equal(message.props['aria-invalid'], true);
+    assert.match(text(root), /Gebruik een bericht van maximaal 500 tekens/);
+    assert.match(text(root), /kunnen ze in de livestream worden getoond/);
+
+    field(root, 'Anoniem doneren').props['onUpdate:modelValue'](true);
+    await nextTick();
+
+    assert.match(text(root), /verschijnen niet op de openbare donatiepagina of in de livestream-overlay/);
+    assert.equal(message.value, 'Veel succes!\nGroetjes van Dana.');
+});
+
+const publicDonation = { id: 8, name: 'Dana Donateur', amountCents: 1250, message: 'Veel succes!\nGroetjes.' };
+const donationPagination = (data, currentPage = 1, lastPage = 1) => ({
+    data, current_page: currentPage, last_page: lastPage, total: data.length,
+});
+const publicDonationResponse = (data, currentPage = 1, lastPage = 1) => ({
+    ok: true, json: async () => donationPagination(data, currentPage, lastPage),
+});
+
+test('public donations refresh every ten seconds and recover without losing previously loaded messages offline', async (t) => {
+    let offline = true;
+    const flow = browser(t, () => {
+        if (offline) throw new Error('Offline');
+        return publicDonationResponse([{ ...publicDonation, id: 9, name: 'Nieuwe donateur', message: null }]);
+    });
+    const { root } = mount(t, PublicDonationFeed, {
+        endpoint: '/donations/public', initialDonations: donationPagination([publicDonation]),
+    });
+    await flushUpdates();
+
+    assert.match(text(root), /Dana Donateur/);
+    assert.match(text(root), /Veel succes!\nGroetjes/);
+    assert.match(text(root), /tijdelijk niet bereikbaar/);
+    assert.equal([...flow.timers.values()][0].delay, 10000);
+    assert.equal(flow.requests[0].options.cache, 'no-store');
+
+    offline = false;
+    await flow.refresh();
+
+    assert.match(text(root), /Nieuwe donateur/);
+    assert.doesNotMatch(text(root), /Dana Donateur|tijdelijk niet bereikbaar|Veel succes/);
+});
+
+test('the public list loads older pages and returns to the last available page after refunds remove a page', async (t) => {
+    let refunded = false;
+    const flow = browser(t, url => {
+        if (url.endsWith('page=2')) {
+            return refunded ? publicDonationResponse([], 2, 1)
+                : publicDonationResponse([{ ...publicDonation, name: 'Oudere donateur' }], 2, 2);
+        }
+        return publicDonationResponse([publicDonation], 1, refunded ? 1 : 2);
+    });
+    const { root } = mount(t, PublicDonationFeed, { endpoint: '/donations/public' });
+    await flushUpdates();
+    await clickButton(root, 'Volgende');
+
+    assert.match(text(root), /Oudere donateur/);
+    assert.match(text(root), /Pagina 2 van 2/);
+    await flow.refresh();
+    assert.equal(flow.requests.at(-1).url, '/donations/public?page=2');
+
+    refunded = true;
+    await flow.refresh();
+
+    assert.match(text(root), /Dana Donateur/);
+    assert.doesNotMatch(text(root), /Oudere donateur|Pagina 2 van 1/);
+    assert.equal(flow.requests.at(-1).url, '/donations/public?page=1');
+});
+
+test('public donation refreshes do not overlap and outstanding requests are ignored after unmounting', async (t) => {
+    let finish;
+    const flow = browser(t, () => new Promise(resolve => { finish = resolve; }));
+    const { unmount } = mount(t, PublicDonationFeed, { endpoint: '/donations/public' });
+    const refresh = [...flow.timers.values()][0].callback;
+
+    await refresh();
+    assert.equal(flow.requests.length, 1);
+    unmount();
+    finish(publicDonationResponse([publicDonation]));
+    await flushUpdates();
+    await refresh();
+
+    assert.equal(flow.timers.size, 0);
+    assert.equal(flow.requests.length, 1);
+});
+
+test('the public list distinguishes a failed first load from an empty donation list and can be retried', async (t) => {
+    let offline = true;
+    browser(t, () => offline ? { ok: false } : publicDonationResponse([]));
+    const { root } = mount(t, PublicDonationFeed, { endpoint: '/donations/public' });
+    await flushUpdates();
+
+    assert.match(text(root), /tijdelijk niet bereikbaar/);
+    assert.doesNotMatch(text(root), /Nog geen openbare donaties|Eerder geladen donaties/);
+
+    offline = false;
+    await clickButton(root, 'Vernieuwen');
+
+    assert.match(text(root), /Nog geen openbare donaties/);
+    assert.doesNotMatch(text(root), /tijdelijk niet bereikbaar/);
+});
+
+test('copying a donation uses only its public name, donated amount and message with a useful clipboard failure message', async (t) => {
+    browser(t, () => publicDonationResponse([publicDonation]));
+    const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    const copied = [];
+    let denied = false;
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {
+        clipboard: { writeText: async value => {
+            if (denied) throw new Error('Clipboard denied');
+            copied.push(value);
+        } },
+    } });
+    after(t, () => {
+        if (previousNavigator) Object.defineProperty(globalThis, 'navigator', previousNavigator);
+        else delete globalThis.navigator;
+    });
+    const { root } = mount(t, PublicDonationFeed, { endpoint: '/donations/public' });
+    await flushUpdates();
+    await clickButton(root, 'Kopieer voor livestream');
+
+    assert.match(copied[0], /^Dana Donateur doneert €\s*12,50\nVeel succes!\nGroetjes\.$/);
+    assert.match(text(root), /Gekopieerd voor je livestream/);
+
+    denied = true;
+    await clickButton(root, 'Kopieer voor livestream');
+
+    assert.match(text(root), /kopieer deze handmatig/);
+    assert.equal(copied.length, 1);
+});
+
+test('the livestream overlay shows only the latest public donation and clears on removal or feed errors', async (t) => {
+    let data = [publicDonation, { ...publicDonation, id: 7, name: 'Oudere donateur' }];
+    let offline = false;
+    const flow = browser(t, () => offline ? { ok: false } : publicDonationResponse(data));
+    const { root } = mount(t, PublicDonationFeed, { endpoint: '/donations/public', overlay: true });
+    await flushUpdates();
+
+    assert.match(text(root), /Dana Donateur/);
+    assert.match(text(root), /12,50/);
+    assert.match(text(root), /Veel succes!\nGroetjes/);
+    assert.doesNotMatch(text(root), /Oudere donateur|Kopieer|Openbare donaties/);
+    assert.equal(descendants(root, element => element.type === 'button').length, 0);
+
+    data = [{ ...publicDonation, id: 9, name: 'Nieuwe donateur', message: null }];
+    await flow.refresh();
+    assert.match(text(root), /Nieuwe donateur/);
+    assert.doesNotMatch(text(root), /Dana Donateur|Veel succes/);
+
+    offline = true;
+    await flow.refresh();
+    assert.equal(withClass(root, 'donation-overlay-card').length, 0);
+    assert.doesNotMatch(text(root), /tijdelijk niet bereikbaar/);
+
+    offline = false;
+    data = [];
+    await flow.refresh();
+    assert.equal(withClass(root, 'donation-overlay-card').length, 0);
+});
+
+test('donor names and messages are safely escaped in both the donation list and stream overlay', async () => {
+    const donation = { ...publicDonation, name: '<img src=x onerror=alert(1)>', message: '<script>alert("bericht")</script>' };
+
+    for (const overlay of [false, true]) {
+        const html = await renderToString(createSSRApp({ render: () => h(PublicDonationFeed, {
+            endpoint: '/donations/public', initialDonations: donationPagination([donation]), overlay,
+        }) }));
+
+        assert.match(html, /&lt;img/);
+        assert.match(html, /&lt;script&gt;/);
+        assert.doesNotMatch(html, /<img src=x|<script>alert/);
+    }
+});
+
+test('the public donation page offers a browser source link and warns that automatic stream messages are not moderated', async (t) => {
+    browser(t, () => publicDonationResponse([]));
+    const { root } = mount(t, PublicDonationsPage, {
+        event: { images: {}, name: '24 Uur Live', year: 2026 },
+        page: { heading: 'Donaties', publicDonations: donationPagination([]) },
+        links: { donations: '/doneren', publicDonationFeed: '/donations/public', donationOverlay: '/donaties/overlay' },
+    });
+    await flushUpdates();
+
+    assert.equal(field(root, 'Link voor je browserbron').value, '/donaties/overlay');
+    assert.match(text(root), /niet vooraf gecontroleerd/);
+    assert.match(text(root), /Anonieme donaties blijven privé/);
+});
+
+test('the overlay route renders without the site navigation or footer', async () => {
+    const html = await renderToString(createSSRApp({ render: () => h(App, {
+        page: { name: 'donation-overlay' }, event: {}, navigation: [], accountNavigation: [],
+        socials: [], links: { publicDonationFeed: '/donations/public' }, currentRoute: 'donations.overlay',
+    }) }));
+
+    assert.match(html, /donation-overlay/);
+    assert.doesNotMatch(html, /site-header|site-footer|Hoofdnavigatie/);
 });
 
 const initialRanking = [{ id: 7, name: 'Lisa Jansen', rank: 1, raisedCents: 2500 }];
@@ -1272,7 +1489,7 @@ test('the donations tab is admin-only and lists donations with totals and a stat
     axios.get = async (url, config) => {
         requests.push({ url, params: config.params });
         return { data: {
-            data: [{ id: 7, amountCents: 1250, transactionFeeCents: 25, totalAmountCents: 1275, status: 'completed', paymentMethod: 'ideal', anonymous: true, donorName: 'Dana Donateur', donorEmail: 'dana@example.com', studentName: 'Sam Student', createdAt: '2026-11-20T12:00:00+00:00' }],
+            data: [{ id: 7, amountCents: 1250, transactionFeeCents: 25, totalAmountCents: 1275, status: 'completed', paymentMethod: 'ideal', anonymous: true, donorName: 'Dana Donateur', donorEmail: 'dana@example.com', message: 'Bericht voor de organisatie', studentName: 'Sam Student', createdAt: '2026-11-20T12:00:00+00:00' }],
             totals: { completedCents: 1250, completedFeeCents: 25, completedPaymentCents: 1275, completedCount: 1 }, prev_page_url: null, next_page_url: '/account/donaties?page=2',
         } };
     };
@@ -1295,6 +1512,7 @@ test('the donations tab is admin-only and lists donations with totals and a stat
     assert.match(text(root), /Dana Donateur \(anoniem op de site\)/);
     assert.match(text(root), /dana@example\.com/);
     assert.match(text(root), /Sam Student/);
+    assert.match(text(root), /Bericht voor de organisatie/);
     assert.match(text(root), /Betaald/);
 
     field(root, 'Status').props.onChange({ target: { value: 'failed' } });

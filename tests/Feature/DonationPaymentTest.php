@@ -69,6 +69,7 @@ class DonationPaymentTest extends TestCase
             $donation->amount, $donation->status, $donation->payment_id, $donation->is_anonymous, $donation->user_id,
         ]);
         $this->assertDatabaseHas('donors', ['id' => $donation->donor_id, 'name' => 'Jan Jansen', 'email' => 'jan@example.com']);
+        $this->assertDatabaseHas('donations', ['id' => $donation->id, 'donor_name' => 'Jan Jansen', 'message' => null]);
         Http::assertSent(function (Request $request) use ($donation): bool {
             $payment = json_decode($request->body(), true);
 
@@ -79,6 +80,31 @@ class DonationPaymentTest extends TestCase
                 && str_starts_with($payment['redirectUrl'], 'https://24uur.example/doneren/bedankt/'.$donation->id.'?signature=')
                 && $payment['metadata'] === ['donation_id' => $donation->id];
         });
+    }
+
+    /** @return array<string, array{?string, ?string}> */
+    public static function donationMessages(): array
+    {
+        return [
+            'no message' => [null, null],
+            'blank message' => ['   ', null],
+            'personal message' => ["  Veel succes!\nGroetjes van Dana.  ", "Veel succes!\nGroetjes van Dana."],
+            'maximum length' => [str_repeat('é', 500), str_repeat('é', 500)],
+            'zero as a message' => ['0', '0'],
+        ];
+    }
+
+    #[DataProvider('donationMessages')]
+    public function test_an_optional_message_is_saved_with_the_donation(?string $message, ?string $storedMessage): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([self::PAYMENTS_URL => Http::response($this->molliePayment(), 201)]);
+
+        $this->postJson(route('donations.store'), [...$this->validPayload(), 'message' => $message])
+            ->assertCreated()->assertExactJson(['checkoutUrl' => self::CHECKOUT_URL]);
+
+        $this->assertDatabaseHas('donations', ['message' => $storedMessage, 'status' => 'pending']);
+        Http::assertSentCount(1);
     }
 
     /** @return array<string, array{array<string, bool>, int, string}> */
@@ -169,6 +195,9 @@ class DonationPaymentTest extends TestCase
             'negative amount' => [['amountCents' => -1250], 'amountCents', $amount],
             'missing name' => [['name' => ''], 'name', 'Vul je naam in.'],
             'invalid email' => [['email' => 'geen-email'], 'email', 'Vul een geldig e-mailadres in.'],
+            'message too long' => [['message' => str_repeat('é', 501)], 'message', 'Gebruik een bericht van maximaal 500 tekens.'],
+            'message array' => [['message' => ['Veel succes']], 'message', 'Gebruik een bericht van maximaal 500 tekens.'],
+            'numeric message' => [['message' => 123], 'message', 'Gebruik een bericht van maximaal 500 tekens.'],
             'invalid cost choice' => [['coverTransactionCosts' => 'yes'], 'coverTransactionCosts', 'Kies of je wilt bijdragen aan de transactiekosten.'],
             'cost choice array' => [['coverTransactionCosts' => [true]], 'coverTransactionCosts', 'Kies of je wilt bijdragen aan de transactiekosten.'],
             'malformed student link' => [['student' => 'kort'], 'student', 'Deze donatielink is ongeldig.'],
@@ -199,6 +228,23 @@ class DonationPaymentTest extends TestCase
 
         $this->assertDatabaseCount('donors', 1);
         $this->assertDatabaseHas('donations', ['donor_id' => $donor->id]);
+    }
+
+    public function test_returning_donors_can_choose_a_new_public_name_without_changing_previous_donations(): void
+    {
+        $donor = Donor::factory()->create(['name' => 'Privé Naam', 'email' => 'jan@example.com']);
+        $previous = Donation::factory()->for($donor)->completed()->create(['donor_name' => 'Eerste streamnaam']);
+        Http::preventStrayRequests();
+        Http::fake([self::PAYMENTS_URL => Http::response($this->molliePayment(), 201)]);
+
+        $this->postJson(route('donations.store'), [
+            ...$this->validPayload(), 'name' => 'Nieuwe streamnaam', 'anonymous' => false,
+        ])->assertCreated();
+
+        $this->assertDatabaseCount('donors', 1);
+        $this->assertDatabaseHas('donations', ['payment_id' => 'tr_test123', 'donor_name' => 'Nieuwe streamnaam', 'donor_id' => $donor->id]);
+        $this->assertDatabaseHas('donations', ['id' => $previous->id, 'donor_name' => 'Eerste streamnaam']);
+        Http::assertSentCount(1);
     }
 
     public function test_a_refused_mollie_payment_marks_the_donation_as_failed_without_leaking_details(): void

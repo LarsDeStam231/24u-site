@@ -22,7 +22,7 @@ class AccountDonationOverviewTest extends TestCase
         $pending = Donation::factory()->for($donor)->create(['amount' => '100.00', 'transaction_fee_cents' => 25]);
         $paid = Donation::factory()->for($donor)->completed()->create([
             'amount' => '12.50', 'user_id' => $student->id, 'payment_method' => 'ideal', 'is_anonymous' => true,
-            'transaction_fee_cents' => 25,
+            'transaction_fee_cents' => 25, 'donor_name' => 'Dana Publiek', 'message' => 'Alleen voor de organisatie',
         ]);
 
         $response = $this->actingAs($admin)->getJson(route('account.donations.index'))->assertOk()
@@ -33,7 +33,8 @@ class AccountDonationOverviewTest extends TestCase
         $this->assertSame([
             'id' => $paid->id, 'amountCents' => 1250, 'transactionFeeCents' => 25, 'totalAmountCents' => 1275,
             'status' => 'completed', 'paymentMethod' => 'ideal',
-            'anonymous' => true, 'donorName' => 'Dana Donateur', 'donorEmail' => 'dana@example.com',
+            'anonymous' => true, 'donorName' => 'Dana Publiek', 'donorEmail' => 'dana@example.com',
+            'message' => 'Alleen voor de organisatie',
             'studentName' => 'Sam Student', 'createdAt' => $paid->created_at->toIso8601String(),
         ], $response->json('data.0'));
     }
