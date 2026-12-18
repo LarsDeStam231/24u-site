@@ -15,7 +15,7 @@ const props = defineProps({
 const raisedCents = ref(props.event.fundraising.raisedCents);
 const challenges = computed(() => [...props.event.challenges].sort((first, second) => first.amountCents - second.amountCents));
 const activeFilter = ref('all');
-const nextChallenge = computed(() => challenges.value.find((challenge) => challenge.amountCents > raisedCents.value) ?? null);
+const nextChallenge = computed(() => props.event.donationsClosed ? null : challenges.value.find((challenge) => challenge.amountCents > raisedCents.value) ?? null);
 
 const isUnlocked = (challenge) => raisedCents.value >= challenge.amountCents;
 const challengeProgress = (challenge) => Math.max(0, Math.min(100, raisedCents.value / Math.max(1, challenge.amountCents) * 100));
@@ -23,7 +23,7 @@ const nextChallengeProgress = computed(() => nextChallenge.value ? challengeProg
 const unlockedChallenges = computed(() => challenges.value.filter((challenge) => isUnlocked(challenge)).length);
 const challengeFilters = computed(() => [
     { id: 'all', label: 'Alle', count: challenges.value.length },
-    { id: 'upcoming', label: 'Nog te halen', count: challenges.value.length - unlockedChallenges.value },
+    { id: 'upcoming', label: props.event.donationsClosed ? 'Niet behaald' : 'Nog te halen', count: challenges.value.length - unlockedChallenges.value },
     { id: 'unlocked', label: 'Vrijgespeeld', count: unlockedChallenges.value },
 ]);
 const filteredChallenges = computed(() => challenges.value.filter((challenge) => {
@@ -47,9 +47,9 @@ function updateRaisedCents(amount) {
     <div>
         <PageHeading :page="page" :event="event" />
         <div class="page-container detail-content challenge-page">
-            <section class="challenge-spotlight" aria-label="Volgende challenge">
+            <section class="challenge-spotlight" :aria-label="event.donationsClosed ? 'Eindstand challenges' : 'Volgende challenge'">
                 <div class="challenge-spotlight-copy">
-                    <p class="challenge-kicker"><AppIcon name="trophy" /> Volgende mijlpaal</p>
+                    <p class="challenge-kicker"><AppIcon name="trophy" /> {{ event.donationsClosed ? 'De eindstand' : 'Volgende mijlpaal' }}</p>
                     <template v-if="nextChallenge">
                         <h2>{{ nextChallenge.name }}</h2>
                         <p class="challenge-spotlight-description">{{ nextChallenge.description }}</p>
@@ -61,12 +61,16 @@ function updateRaisedCents(amount) {
                             <span :style="{ width: `${nextChallengeProgress}%` }"></span>
                         </div>
                     </template>
+                    <template v-else-if="event.donationsClosed && unlockedChallenges < challenges.length">
+                        <h2>{{ unlockedChallenges }} van {{ challenges.length }} mijlpalen behaald</h2>
+                        <p class="challenge-spotlight-description">De donatieactie is afgelopen. Bedankt aan iedereen die heeft bijgedragen aan {{ event.foundation.name }}!</p>
+                    </template>
                     <template v-else>
                         <h2>Alle mijlpalen zijn behaald!</h2>
                         <p class="challenge-spotlight-description">Dankzij alle bijdragen zijn alle challenges vrijgespeeld. Wat een prestatie!</p>
                     </template>
                 </div>
-                <DonationCounter :fundraising="event.fundraising" :challenges="event.challenges" :endpoint="links.donationTotal" :show-next-challenge="false" @raised-cents-updated="updateRaisedCents" />
+                <DonationCounter :fundraising="event.fundraising" :challenges="event.challenges" :endpoint="links.donationTotal" :title="event.donationsClosed ? 'Eindstand' : undefined" :show-next-challenge="false" @raised-cents-updated="updateRaisedCents" />
             </section>
 
             <section class="challenge-list-section" aria-labelledby="challenge-list-title">
@@ -89,7 +93,7 @@ function updateRaisedCents(amount) {
                         <div class="challenge-card-topline">
                             <span class="challenge-card-target">{{ formatMoney(challenge.amountCents) }}</span>
                             <span v-if="challenge.isHeadline" class="challenge-headline-badge">Headline</span>
-                            <span class="challenge-status"><AppIcon :name="isUnlocked(challenge) ? 'check' : challenge === nextChallenge ? 'gift' : 'lock'" />{{ isUnlocked(challenge) ? 'Behaald' : challenge === nextChallenge ? 'Volgende' : 'Vergrendeld' }}</span>
+                            <span class="challenge-status"><AppIcon :name="isUnlocked(challenge) ? 'check' : challenge === nextChallenge ? 'gift' : 'lock'" />{{ isUnlocked(challenge) ? 'Behaald' : challenge === nextChallenge ? 'Volgende' : event.donationsClosed ? 'Niet behaald' : 'Vergrendeld' }}</span>
                         </div>
                         <h3>{{ challenge.name }}</h3>
                         <p class="challenge-card-description">{{ challenge.description }}</p>
@@ -98,25 +102,30 @@ function updateRaisedCents(amount) {
                         </div>
                         <div class="challenge-card-footer">
                             <span>{{ formatMoney(Math.min(raisedCents, challenge.amountCents)) }} / {{ formatMoney(challenge.amountCents) }}</span>
-                            <strong v-if="!isUnlocked(challenge)">Nog {{ formatMoney(challenge.amountCents - raisedCents) }}</strong>
-                            <strong v-else>Doel behaald</strong>
+                            <strong v-if="!isUnlocked(challenge) && !event.donationsClosed">Nog {{ formatMoney(challenge.amountCents - raisedCents) }}</strong>
+                            <strong v-else-if="isUnlocked(challenge)">Doel behaald</strong>
                         </div>
                     </article>
                 </div>
                 <p v-else class="challenge-empty-state">
-                    <span v-if="activeFilter === 'unlocked'">Er zijn nog geen challenges vrijgespeeld.<template v-if="challenges.length"> De eerste mijlpaal wacht op {{ formatMoney(challenges[0].amountCents) }}.</template></span>
+                    <span v-if="activeFilter === 'unlocked'">{{ event.donationsClosed ? 'Er zijn geen challenges vrijgespeeld.' : 'Er zijn nog geen challenges vrijgespeeld.' }}<template v-if="challenges.length && !event.donationsClosed"> De eerste mijlpaal wacht op {{ formatMoney(challenges[0].amountCents) }}.</template></span>
                     <span v-else>Alle challenges zijn vrijgespeeld. Wat een prestatie!</span>
                 </p>
             </section>
 
             <section class="challenge-callout">
                 <div class="content-card prose-card">
-                    <div>
+                    <div v-if="event.donationsClosed">
+                        <p class="challenge-kicker">Donaties gesloten</p>
+                        <h2>Bedankt voor jullie steun!</h2>
+                        <p>Doneren kan niet meer. Bekijk wat we samen hebben opgehaald voor {{ event.foundation.name }}.</p>
+                    </div>
+                    <div v-else>
                         <p class="challenge-kicker">Iedere bijdrage telt</p>
                         <h2>Help ons de volgende mijlpaal halen</h2>
                         <p>Elke bijdrage brengt de challenges dichterbij en steunt {{ event.foundation.name }}.</p>
                     </div>
-                    <ActionButton :href="links.donations" icon="heart">Doneer nu</ActionButton>
+                    <ActionButton :href="links.donations" :icon="event.donationsClosed ? 'trophy' : 'heart'">{{ event.donationsClosed ? 'Bekijk de eindstand' : 'Doneer nu' }}</ActionButton>
                     <ActionButton :href="links.livestream" variant="light-outline" icon="play">Bekijk de livestream</ActionButton>
                 </div>
             </section>

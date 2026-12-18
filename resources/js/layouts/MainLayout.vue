@@ -15,7 +15,7 @@ defineProps({
 <template>
     <div id="home" class="site-shell">
         <a class="skip-link" href="#main-content">Direct naar de inhoud</a>
-        <SiteHeader :brand-image="event.images.brand" :navigation="navigation" :account-navigation="accountNavigation" :socials="socials" :links="links" :current-route="currentRoute" />
+        <SiteHeader :brand-image="event.images.brand" :navigation="navigation" :account-navigation="accountNavigation" :socials="socials" :links="links" :current-route="currentRoute" :donations-closed="event.donationsClosed" />
         <main id="main-content" tabindex="-1">
             <slot />
         </main>

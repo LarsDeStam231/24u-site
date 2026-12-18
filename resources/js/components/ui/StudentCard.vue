@@ -9,6 +9,7 @@ const props = defineProps({
     themes: { type: Object, required: true },
     goalCents: { type: Number, required: true },
     showLink: { type: Boolean, default: true },
+    donationsClosed: { type: Boolean, default: false },
 });
 
 const themeStyle = computed(() => studentThemeStyle(props.student.theme, props.themes, props.student.customColor));
@@ -28,7 +29,7 @@ const progress = computed(() => Math.min(100, Math.max(0, raisedCents.value / Ma
                 <h3 class="text-lg font-bold text-slate-950">{{ student.name || 'Jouw naam' }}</h3>
             </div>
         </header>
-        <p class="student-card-bio line-clamp-3 min-h-[4.5em] text-sm leading-relaxed whitespace-pre-line text-slate-600">{{ student.bio || 'Ik doe mee voor het goede doel. Help jij mee om samen het verschil te maken?' }}</p>
+        <p class="student-card-bio line-clamp-3 min-h-[4.5em] text-sm leading-relaxed whitespace-pre-line text-slate-600">{{ student.bio || (donationsClosed ? 'Ik deed mee voor het goede doel. Bedankt voor alle steun!' : 'Ik doe mee voor het goede doel. Help jij mee om samen het verschil te maken?') }}</p>
         <div class="grid gap-2">
             <p class="flex flex-wrap items-baseline justify-between gap-2 text-sm text-slate-500">
                 <strong class="text-lg font-bold text-slate-950">{{ formatMoney(raisedCents) }}</strong>
@@ -38,6 +39,6 @@ const progress = computed(() => Math.min(100, Math.max(0, raisedCents.value / Ma
                 <span class="block h-full rounded-full" :style="{ width: `${progress}%` }"></span>
             </div>
         </div>
-        <ActionButton v-if="showLink && student.url" :href="student.url" variant="outline" arrow :aria-label="`Bekijk en steun de actie van ${student.name}`">Bekijk en steun mijn actie</ActionButton>
+        <ActionButton v-if="showLink && student.url" :href="student.url" variant="outline" arrow :aria-label="donationsClosed ? `Bekijk de actie van ${student.name}` : `Bekijk en steun de actie van ${student.name}`">{{ donationsClosed ? 'Bekijk mijn actie' : 'Bekijk en steun mijn actie' }}</ActionButton>
     </article>
 </template>

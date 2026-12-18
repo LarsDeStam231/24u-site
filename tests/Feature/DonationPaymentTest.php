@@ -276,6 +276,35 @@ class DonationPaymentTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_closed_donations_are_refused_and_the_page_announces_the_end(): void
+    {
+        config(['event.event.donationsClosed' => true]);
+        Http::preventStrayRequests();
+        Http::fake();
+
+        $this->postJson(route('donations.store'), $this->validPayload())
+            ->assertForbidden()->assertJsonPath('message', 'De donatieactie is afgelopen. Doneren is niet meer mogelijk.');
+        $this->get(route('donations.index'))->assertOk()
+            ->assertViewHas('pageData.event.donationsClosed', true)
+            ->assertViewHas('pageData.page.heading', 'Bedankt voor jullie steun!')
+            ->assertViewHas('pageData.links', fn (array $links): bool => ! array_key_exists('donationStore', $links));
+
+        $this->assertDatabaseCount('donations', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_a_payment_started_before_closing_is_still_completed_by_the_webhook(): void
+    {
+        config(['event.event.donationsClosed' => true]);
+        $donation = $this->pendingDonation();
+        Http::preventStrayRequests();
+        Http::fake([self::PAYMENT_URL => Http::response($this->molliePayment(['status' => 'paid', 'paidAt' => '2026-12-17T10:00:00+00:00', 'method' => 'ideal']))]);
+
+        $this->post(route('api.mollie.webhook'), ['id' => 'tr_test123'])->assertSuccessful();
+
+        $this->assertSame('completed', $donation->refresh()->status);
+    }
+
     public function test_with_a_valid_api_key_the_form_is_offered_without_exposing_the_key(): void
     {
         $this->get(route('donations.index'))->assertOk()

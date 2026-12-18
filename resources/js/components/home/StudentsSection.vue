@@ -12,6 +12,7 @@ const props = defineProps({
     goalCents: { type: Number, required: true },
     endpoint: { type: String, required: true },
     rankingEndpoint: { type: String, required: true },
+    donationsClosed: { type: Boolean, default: false },
 });
 
 const students = ref(props.students);
@@ -67,7 +68,7 @@ onUnmounted(() => {
 
 <template>
     <section id="deelnemers" class="students-section grid gap-6 py-6 lg:gap-8 lg:py-10" aria-label="Studenten en tussenstand">
-        <StudentRanking :endpoint="rankingEndpoint" :students="ranking" />
+        <StudentRanking :endpoint="rankingEndpoint" :students="ranking" :final="donationsClosed" />
         <div class="grid gap-5">
             <div class="flex flex-wrap items-end justify-between gap-4">
                 <div class="grid gap-1">
@@ -96,7 +97,7 @@ onUnmounted(() => {
                 <ActionButton variant="outline" :disabled="refreshing" @click="refresh">Opnieuw proberen</ActionButton>
             </div>
             <div v-if="visibleStudents.length" class="students-grid grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <StudentCard v-for="student in visibleStudents" :key="student.id" :student="student" :themes="themes" :goal-cents="goalCents" />
+                <StudentCard v-for="student in visibleStudents" :key="student.id" :student="student" :themes="themes" :goal-cents="goalCents" :donations-closed="donationsClosed" />
             </div>
             <div v-else class="account-empty-state">
                 <AppIcon name="users" class="size-8" />

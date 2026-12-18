@@ -87,6 +87,8 @@ return [
             'black' => ['label' => 'Zwart', 'accent' => '#000000', 'tint' => '#f1f5f9'],
             'white' => ['label' => 'Wit', 'accent' => '#ffffff', 'tint' => '#f8fafc'],
         ],
+        // Donations are closed now that the event is over. Set DONATIONS_CLOSED=false to accept them again.
+        'donationsClosed' => (bool) env('DONATIONS_CLOSED', true),
         'donation' => ['minCents' => 100, 'maxCents' => 500000, 'transactionFeeCents' => 25],
         'stream' => ['live' => false, 'url' => 'https://www.youtube.com/@DCterra24uur'],
         'highlights' => [
@@ -177,6 +179,10 @@ return [
         'donations' => [
             'route' => 'donations.index', 'label' => 'Doneren', 'heading' => 'Help wensen mogelijk maken.',
             'description' => 'Steun Wensstichting Drenthe. Doneer en help bijzondere wensen mogelijk maken.',
+            'closed' => [
+                'label' => 'Eindstand', 'heading' => 'Bedankt voor jullie steun!',
+                'description' => 'DCTerra 24 Uur Live is afgelopen en doneren kan niet meer. Bekijk wat we samen hebben opgehaald voor Wensstichting Drenthe.',
+            ],
         ],
         'donation-wall' => [
             'route' => 'donations.public.index', 'label' => 'Donaties', 'heading' => 'Samen maken we wensen waar.',
@@ -185,10 +191,12 @@ return [
         'participants' => [
             'route' => 'participants.index', 'label' => 'Deelnemers', 'heading' => 'Ontmoet onze deelnemers.',
             'description' => 'Ontmoet de studenten achter onze actie. Bekijk de top 5, lees hun verhaal en help jouw favoriete deelnemer het donatiedoel te behalen.',
+            'closed' => ['description' => 'Ontmoet de studenten achter onze actie. Bekijk de top 5, lees hun verhaal en zie wat ze samen hebben opgehaald.'],
         ],
         'challenges' => [
             'route' => 'challenges.index', 'label' => 'Challenges', 'heading' => 'Hoe meer we ophalen, hoe meer we doen!',
             'description' => 'Ontdek alle challenge-mijlpalen. Elke bijdrage brengt ons dichter bij de volgende uitdaging tijdens de livestream.',
+            'closed' => ['heading' => 'Dit hebben we samen vrijgespeeld!', 'description' => 'De actie is afgelopen. Bekijk welke challenge-mijlpalen we dankzij alle donaties hebben behaald.'],
         ],
         'program' => [
             'route' => 'program.index', 'label' => 'Programma', 'heading' => '24 uur op het programma.',

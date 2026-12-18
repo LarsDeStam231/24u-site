@@ -194,4 +194,22 @@ class HarpyExpressSabotageTest extends TestCase
             ->expectsOutputToContain('mag de serverinformatie niet lezen')->expectsOutputToContain('Verstuurd')->assertSuccessful();
         Http::assertSent(fn (Request $request): bool => $request->url() === self::COMMAND_URL && $request->data() === ['command' => 'hac status']);
     }
+
+    public function test_pending_paid_sabotages_can_be_resent(): void
+    {
+        Http::fake([
+            'https://api.exaroton.com/v1/servers/server123/' => Http::response(['success' => true, 'data' => ['status' => 1]]),
+            self::COMMAND_URL => Http::response(['success' => true, 'error' => null, 'data' => null]),
+        ]);
+        $missed = Donation::factory()->completed()->create(['amount' => '15.00', 'sabotage' => 'poisonplate']);
+        Donation::factory()->completed()->create(['sabotage' => 'blindness', 'sabotage_delivered_at' => now()]);
+        Donation::factory()->create(['sabotage' => 'blindness']);
+
+        $this->artisan('harpy-express:test', ['--pending' => true, '--force' => true])
+            ->expectsOutputToContain('1 sabotage(s) verstuurd')->assertSuccessful();
+
+        Http::assertSentCount(2);
+        Http::assertSent(fn (Request $request): bool => $request->data() === ['command' => 'hac poisonplate 3']);
+        $this->assertNotNull($missed->fresh()->sabotage_delivered_at);
+    }
 }

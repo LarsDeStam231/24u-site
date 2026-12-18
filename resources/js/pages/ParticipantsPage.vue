@@ -13,7 +13,7 @@ defineProps({
     <div class="participants-page">
         <PageHeading :page="page" :event="event" />
         <div class="page-container">
-            <StudentsSection :students="page.students" :ranking="page.studentRanking" :themes="event.studentPageThemes" :goal-cents="event.studentFundraising.goalCents" :endpoint="links.students" :ranking-endpoint="links.studentRanking" />
+            <StudentsSection :students="page.students" :ranking="page.studentRanking" :themes="event.studentPageThemes" :goal-cents="event.studentFundraising.goalCents" :endpoint="links.students" :ranking-endpoint="links.studentRanking" :donations-closed="event.donationsClosed" />
         </div>
     </div>
 </template>

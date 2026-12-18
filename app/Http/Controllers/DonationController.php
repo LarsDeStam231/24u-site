@@ -39,6 +39,7 @@ class DonationController extends Controller
      */
     public function store(Request $request, DonationPayments $payments, HarpyExpressSabotages $sabotages): JsonResponse
     {
+        abort_if(config('event.event.donationsClosed'), 403, 'De donatieactie is afgelopen. Doneren is niet meer mogelijk.');
         abort_unless($payments->isConfigured(), 503, 'Online doneren is nog niet beschikbaar.');
 
         $limits = config('event.event.donation');
